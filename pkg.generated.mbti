@@ -8,6 +8,10 @@ pub fn damerau_levenshtein_distance(String, String) -> Int32
 
 pub fn distance(String, String, Metric) -> Double
 
+pub fn[A] extract_all(Array[A], String, Double, Metric, (A) -> String) -> Array[(A, Double)]
+
+pub fn[A] extract_one(Array[A], String, Metric, (A) -> String) -> (A, Double)?
+
 pub fn hamming_distance(String, String) -> Int32?
 
 pub fn indel_distance(String, String) -> Int32

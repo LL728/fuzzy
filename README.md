@@ -15,14 +15,14 @@ n-gram 索引三层能力，现有 MoonBit 生态只提供第一层之前的算�
 | 1 归一化编辑距离与相似度打分 | 已完成：边界测试 + RapidFuzz 对拍 |
 | 2 Metric 枚举与 8 个算法的统一调度 | 已完成：每算法 ≥3 组用例；Hamming 不等长显式 `None` |
 | 3 Top-K 候选检索 | 已完成：k 大小最小堆（`O(n log k)`）、cutoff 剪枝、同分按原始下标升序；与全排序结果对拍 |
-| 4 `extract_one` / `extract_all` 便捷接口 | 未实现 |
+| 4 `extract_one` / `extract_all` 便捷接口 | 已完成：`top_k` 上的薄封装，无新增检索逻辑 |
 | 5 部分匹配打分（`partial_ratio` / `token_sort_ratio` / `token_set_ratio`） | 未实现 |
 | 6 n-gram 倒排索引加速 | 未实现 |
 | 7 示例与基准（10 万条候选对比暴力法/索引法） | 未实现 |
 
-本轮按开发任务说明的建议「增量开发、一次一个功能」，已落地功能 1、2、3：归一化打分、8 算法调度、
-Top-K 候选检索。仍然没有 `extract_one` / `extract_all`、部分匹配打分、n-gram 索引与示例。
-**API 在功能 4-7 落地前不承诺稳定。**
+按开发任务说明建议的「增量开发、一次一个功能」，已落地功能 1-4：归一化打分、8 算法调度、
+Top-K 候选检索、`extract_one` / `extract_all` 便捷接口。仍然没有部分匹配打分、n-gram 索引与示例。
+**API 在功能 5-7 落地前不承诺稳定。**
 
 ## 与生态里已有包的边界
 
@@ -183,6 +183,16 @@ Top-3:
   最终只对堆内这 `k` 条排序，因此比较成本是 `O(n log k)` 而不是 `O(n log n)`。
 - 若出现 NaN 分数，堆序不可传递，结果无定义（正常输入不会产生 NaN：所有算法都在 `[0,1]` 内）。
 
+### 便捷接口（功能 4）
+
+| 函数 | 说明 |
+|---|---|
+| `extract_one(choices, query, metric, key) -> (A, Double)?` | 取最相似的一个。等价于 `top_k(..., k=1, cutoff=0.0)` 的首元素；候选集为空（或全部被跳过）返回 `None` |
+| `extract_all(choices, query, score_cutoff, metric, key) -> Array[(A, Double)]` | 取所有 `>= score_cutoff` 的候选，降序、同分按下标升序；长度 = 通过 cutoff 的候选数 |
+
+两者都是 `top_k` 的薄封装，`k` 分别取 `1` 和 `choices.length()`，没有额外的检索逻辑，
+因此与 `top_k` 的结果逐项一致（测试里按 1e-9 逐一比对）。
+
 ### 归一化分母
 
 | 算法 | `distance` 定义 | 归一化分母 |
@@ -250,7 +260,7 @@ Top-K 的验证方式（功能 3）：把同样一批候选用**全排序**独�
 逐条比对候选与分数（容差 `1e-9`），另加 k=0、k 大于候选数、cutoff=1、同分下标升序、
 Hamming 不等长跳过、`key` 取字段等用例。
 
-当前 `moon test --target wasm-gc` 与 `--target js` 均为 44 个用例全绿。
+当前 `moon test --target wasm-gc` 与 `--target js` 均为 54 个用例全绿。
 
 ## 已知限制
 
