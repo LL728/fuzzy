@@ -56,7 +56,7 @@ pub fn normalize_distance(distance : Int32, max_length : Int32) -> Double {
   if max_length <= 0 {
     return 1.0
   }
-  let score = 1.0 - Double::from_int(distance) / Double::from_int(max_length)
+  let score = 1.0 - distance.to_double() / max_length.to_double()
   score.clamp(min=0.0, max=1.0)
 }
 

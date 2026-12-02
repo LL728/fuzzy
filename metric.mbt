@@ -44,19 +44,19 @@ pub fn Metric::name(self : Metric) -> String {
 /// 其余算法对任意两串都有定义。
 pub fn Metric::distance_opt(self : Metric, a : String, b : String) -> Double? {
   match self {
-    Metric::Levenshtein => Some(Double::from_int(levenshtein_distance(a, b)))
+    Metric::Levenshtein => Some(levenshtein_distance(a, b).to_double())
     Metric::DamerauLevenshtein =>
-      Some(Double::from_int(damerau_levenshtein_distance(a, b)))
-    Metric::OSA => Some(Double::from_int(osa_distance(a, b)))
+      Some(damerau_levenshtein_distance(a, b).to_double())
+    Metric::OSA => Some(osa_distance(a, b).to_double())
     Metric::Hamming =>
       match hamming_distance(a, b) {
-        Some(different) => Some(Double::from_int(different))
+        Some(different) => Some(different.to_double())
         None => None
       }
     Metric::Jaro => Some(1.0 - jaro_similarity(a, b))
     Metric::JaroWinkler => Some(1.0 - jaro_winkler_similarity(a, b))
-    Metric::LCSseq => Some(Double::from_int(lcsseq_distance(a, b)))
-    Metric::Indel => Some(Double::from_int(indel_distance(a, b)))
+    Metric::LCSseq => Some(lcsseq_distance(a, b).to_double())
+    Metric::Indel => Some(indel_distance(a, b).to_double())
   }
 }
 

@@ -32,7 +32,7 @@ test "Metric::distance：每个算法至少 3 组用例" {
     let (metric, a, b, expected) = cases[i]
     @test.assert_eq(
       metric.distance(a, b),
-      Double::from_int(expected),
+      expected.to_double(),
       msg="\{metric.name()}: \"\{a}\" vs \"\{b}\"",
     )
   }

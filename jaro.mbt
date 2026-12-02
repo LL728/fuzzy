@@ -53,10 +53,10 @@ pub fn jaro_similarity(a : String, b : String) -> Double {
       }
     }
   }
-  let matched = Double::from_int(matches)
-  let transpositions = Double::from_int(mismatched / 2)
-  let first = matched / Double::from_int(n)
-  let second = matched / Double::from_int(m)
+  let matched = matches.to_double()
+  let transpositions = (mismatched / 2).to_double()
+  let first = matched / n.to_double()
+  let second = matched / m.to_double()
   let third = (matched - transpositions) / matched
   (first + second + third) / 3.0
 }
@@ -80,6 +80,6 @@ pub fn jaro_winkler_similarity(a : String, b : String) -> Double {
   while prefix < limit && x[prefix] == y[prefix] {
     prefix = prefix + 1
   }
-  let boosted = jaro + 0.1 * Double::from_int(prefix) * (1.0 - jaro)
+  let boosted = jaro + 0.1 * prefix.to_double() * (1.0 - jaro)
   boosted.clamp(min=0.0, max=1.0)
 }

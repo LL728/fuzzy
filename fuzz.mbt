@@ -207,14 +207,14 @@ pub fn token_set_ratio(a : String, b : String) -> Double {
     return 1.0
   }
   let dist = Metric::Indel.distance(ab_text, ba_text)
-  let mut result = 1.0 - dist / Double::from_int(lensum)
+  let mut result = 1.0 - dist / lensum.to_double()
   if sect_len == 0 {
     return result
   }
   let sect_ab = 1.0 -
-    Double::from_int(1 + ab_len) / Double::from_int(sect_len + sect_ab_len)
+    (1 + ab_len).to_double() / (sect_len + sect_ab_len).to_double()
   let sect_ba = 1.0 -
-    Double::from_int(1 + ba_len) / Double::from_int(sect_len + sect_ba_len)
+    (1 + ba_len).to_double() / (sect_len + sect_ba_len).to_double()
   if sect_ab > result {
     result = sect_ab
   }
