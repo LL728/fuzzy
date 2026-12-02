@@ -29,7 +29,6 @@ moon info && moon fmt                     # 改完 API 后的收尾
 - `@test` 包里**没有 `assert_true`**；用 `assert_eq(cond, true)`。`Option::is_none()`
   已弃用，用 `x is None`。
 - `Int` 在当前工具链中就是 `Int32`（`.mbti` 里显示 `Int32`），数组长度与下标都是 `Int32`。
-- 空目录里的 `pkgtype(kind: "executable")` 空壳包会在 `moon check` 阶段被编译，别留着占位。
 
 ## 代码约定
 
@@ -39,7 +38,8 @@ moon info && moon fmt                     # 改完 API 后的收尾
    `max_length == 0` 返回 `1.0`。新增算法要复用这个函数，不要自己写公式。
 3. `Metric::Hamming` 不等长时 `hamming_distance` 返回 `None`，`Metric::distance` 中止并给出
    具名错误信息，`Metric::distance_opt` 返回 `None`。不要改成「补位后返回一个数值」。
-4. 单文件 ≤ 400 行，超出就按算法拆分（现有文件都在 150 行以内）。
+4. 单文件 ≤ 400 行，超出就按算法拆分（源码文件都在 150 行以内；
+   `rapidfuzz_vectors_wbtest.mbt` 是生成夹具，308 行属例外）。
 5. 每个功能一个提交，提交信息写清改的是哪个功能。
 
 ## 对拍夹具
