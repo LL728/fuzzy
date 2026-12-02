@@ -1,0 +1,6 @@
+import {
+  "LL728/fuzzy",
+  "moonbitlang/core/bench" @bench_core,
+}
+
+pkgtype(kind: "executable")

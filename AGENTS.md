@@ -1,8 +1,12 @@
 # AGENTS.md — LL728/fuzzy
 
-MoonBit 的模糊匹配库。当前实现开发任务说明的功能 1、2、3（归一化打分 + Metric 调度 + Top-K
-候选检索）；功能 4-7（`extract_*`、部分匹配打分、n-gram 索引、示例基准）尚未实现。API 在功能 4-7
-落地前不承诺稳定。
+MoonBit 的模糊匹配库。功能 1-7 全部实现：归一化打分 + Metric 调度 + Top-K 候选检索 +
+`extract_*` 便捷接口 + 部分匹配打分 + n-gram 索引 + 示例与基准。`0.1.0` 是首个可用版本，
+公开 API 以 `README.md` 为准。
+
+目录结构：根包是库本体（`*.mbt` + `*_wbtest.mbt`）；`examples/basic`、`examples/cli`、`bench`
+是同一个模块里的可执行包（`moon.pkg` 里 `pkgtype(kind: "executable")`），不属于公开 API，
+也不要被别的包 import。
 
 ## 命令
 
@@ -35,6 +39,17 @@ moon info && moon fmt                     # 改完 API 后的收尾
 - 泛型测试辅助函数里不要用 `@test.assert_eq(arr[i].0, ...)`：它对 `A` 要求 `Debug + Eq`，
   且会 raise（`fn` 签名里没有 error 就得跟着改）。用 `abort` + `Eq` 约束，或把辅助函数写成
   `-> Unit raise`。
+- **`Double::from_int` 已弃用**（最新工具链报 `Use x.to_double()`，`--deny-warn` 下整片失败，
+  本地旧工具链不报、所以本地绿 ≠ CI 绿）。写 `x.to_double()`。
+- **`ref` 是保留字**，不能当变量名（错误码 0035）；改名即可。
+- **断行写算术表达式**（行首是 `-`、`/`）会报 `Parse error, unexpected token infix`，写在同一行。
+- **`String` 没有 `to_int`**，示例里手写逐位解析（见 `examples/cli`）。
+- **`moon run --target js -- 参数` 拿不到参数**：`@env.args()` 只返回脚本路径；
+  需要命令行参数时用 `--target wasm-gc`。
+- `moon run --target native` 在本机（缺 MSVC）跑不了，native 只能靠 CI 验证。
+- 可执行包在同一模块里时，`moon.pkg` 要写 `pkgtype(kind: "executable")`；包名不能与
+  `moonbitlang/core/bench` 之类重名，否则触发 `Duplicate alias` 警告（`--deny-warn` 下即失败），
+  用 `@别名` 解决：`"moonbitlang/core/bench" @bench_core`。
 
 ## 代码约定
 
@@ -46,18 +61,26 @@ moon info && moon fmt                     # 改完 API 后的收尾
    具名错误信息，`Metric::distance_opt` 返回 `None`。不要改成「补位后返回一个数值」。
 4. 单文件 ≤ 400 行，超出就按算法拆分（源码文件都在 150 行以内；
    `rapidfuzz_vectors_wbtest.mbt` 是生成夹具，308 行属例外）。
-5. **Top-K 必须走堆，不许改成全排序**：`topk.mbt` 用容量 `k` 的最小堆，靠
-   `entry_is_worse` 维护堆序（分数低更差；同分下**下标大**更差，这样输出才能按下标升序）。
+5. **Top-K 必须走堆，不许改成全排序**：`topk.mbt` 里的 `TopKHeap`（`offer` / `is_full` /
+   `worst_score` / `into_result`）是**唯一**堆实现，`top_k` 与 `Index::search` 共用它；
+   堆序在 `entry_is_worse`（分数低更差；同分下**下标大**更差，这样输出才能按下标升序）。
    打分一律复用 `Metric::normalized_similarity_opt`，`None` 的候选跳过而不是中止整批。
-6. 每个功能一个提交，提交信息写清改的是哪个功能。
+   不要为了索引再造第二份堆。
+6. **索引只裁剪候选，不改变结果集**：`Index::search` 与 `top_k` 必须逐项相同，靠
+   「池外候选算上界、上界低于当前门槛才跳过」保证。上界改动必须先在随机数据上验证
+   不违反（历史上 `max(|G1|,|G2|)/q` 形式的 q-gram 界就被证伪过），再改 `index.mbt`。
+   q-gram 下界只对 Levenshtein / LCSseq / Indel 成立，DamerauLevenshtein / OSA 只能用长度上界。
+7. 每个功能一个提交，提交信息写清改的是哪个功能。
+8. **示例与基准不得挪进 CI 必跑步骤**（`bench` 跑一次要几秒），CI 只跑六步门禁。
 
 ## 对拍夹具
 
-`rapidfuzz_vectors_wbtest.mbt` 是**生成物，不要手改**：
+`rapidfuzz_vectors_wbtest.mbt`（29 组，8 个算法）与 `fuzz_vectors_wbtest.mbt`（47 组，
+`partial_ratio` / `token_sort_ratio` / `token_set_ratio`）都是**生成物，不要手改**：
 
 ```bash
 python -m pip install rapidfuzz
-python tools/rapidfuzz_reference.py    # 重新生成 29 组夹具（参考版本 3.14.7）
+python tools/rapidfuzz_reference.py    # 一次重新生成上面两个夹具（参考版本 3.14.7）
 ```
 
 `parity_wbtest.mbt` 用容差 `1e-9` 逐项比对 8 个算法的距离与相似度。改算法实现后必须重跑
