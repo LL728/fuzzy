@@ -38,13 +38,40 @@ Top-K 候选检索、`extract_one` / `extract_all` 便捷接口、部分匹配�
 功能 1、2 落在归一化打分层，功能 3 落在 process 层；算法本体与 strsim 同类但**独立实现**
 （不引入依赖）。
 
+## RapidFuzz 公开 API 覆盖率
+
+对标 RapidFuzz 3.14.7 的三组公开 API，逐项对照（右两列的名字都能在 `pkg.generated.mbti` 里查到签名）：
+
+| RapidFuzz 模块 | 它的公开 API | 本包对应 | 覆盖情况 |
+|---|---|---|---|
+| `distance` | Levenshtein / DamerauLevenshtein / OSA / Hamming / Jaro / JaroWinkler / LCSseq / Indel | `levenshtein_distance` / `damerau_levenshtein_distance` / `osa_distance` / `hamming_distance` / `jaro_similarity` / `jaro_winkler_similarity` / `lcsseq_distance` / `indel_distance` | 8 个全覆盖 |
+| `fuzz` | `ratio` / `partial_ratio` / `token_sort_ratio` / `token_set_ratio` | `partial_ratio` / `token_sort_ratio` / `token_set_ratio` | 3 个覆盖；`ratio` 由 `normalized_similarity` 承担（同一口径的归一化相似度） |
+| `process` | `extractOne` / `extract` / `cdist` / `pdist` | `extract_one` / `extract_all` | 2 个覆盖；`cdist` / `pdist` 未实现，理由：本包 API 面向「一条 query 对一批候选」的检索，批量两两矩阵要先定二维返回结构和大规模分配的内存契约，暂不做 |
+| `utils`（不含在本表统计内） | 各种预处理与辅助 | — | 不覆盖：大小写折叠、Unicode 规范化按「调用方先归一化输入」处理 |
+
+差异注脚（不能省略）：**`partial_ratio` 是 RapidFuzz 的下界**——RapidFuzz 用半全局对齐（两侧子串都能截断），
+本包只枚举长串上的全长窗口与两端截断窗口，用 `python tools/partial_ratio_probe.py 426 20261204` 复测（2026-12-02）：426 组里 6 组不一致（1.4%），本包始终不高于它。
+`token_sort_ratio` / `token_set_ratio` 与 RapidFuzz 逐值一致（容差 `1e-9`）。
+
 ## 安装
 
-尚未发布到 mooncakes.io，因此 `moon add LL728/fuzzy` 现在不可用（`import` 只接受带版本的
-注册表依赖）。两条本地接入路径：
+已发布到 mooncakes.io（`LL728/fuzzy@0.1.0`），`moon add LL728/fuzzy` 可用。三条接入路径：
 
-1. **直接在本仓库开发/验证**：`git clone` 后在本目录跑 `moon test`。
-2. **作为依赖接入其他工程**：用本地工作区（workspace）把本包挂成成员，已实跑验证：
+1. **从注册表安装（推荐）**：
+
+   ```bash
+   moon add LL728/fuzzy
+   ```
+
+   ```toml
+   # 或在消费方 moon.mod 里手写
+   import {
+     "LL728/fuzzy@0.1.0",
+   }
+   ```
+
+2. **直接在本仓库开发/验证**：`git clone` 后在本目录跑 `moon test`。
+3. **作为本地依赖接入其他工程**：用本地工作区（workspace）把本包挂成成员，已实跑验证：
 
    ```bash
    # 在消费方工程根目录（若已有 moon.mod）
@@ -77,6 +104,19 @@ Top-K 候选检索、`extract_one` / `extract_all` 便捷接口、部分匹配�
      "LL728/fuzzy" @fuzzy,
    }
    ```
+
+## 运行环境
+
+- **MoonBit 版本**：本仓库在 `moon 0.1.20261104` 上完成全部验证（`moon fmt` / `moon check` /
+  `moon test` 与 `bench`）。低于该版本的工具链里 `moon fmt` 不接受 `--target`、科学计数法字面量
+  不可用等限制见 `AGENTS.md` 的「工具链陷阱」一节；CI 跑的是安装脚本给的最新版，比本地更新，
+  也全绿，因此**建议用 0.1.20261104 或更新的版本**，更旧的没有验证过。
+- **平台限制**：`moon test --target native` 在 Windows 本机因缺 MSVC Build Tools 跑不了，
+  native 后端只由 CI 的「测试（native）」步骤（`ubuntu-latest` 自带 gcc）覆盖，当前结论 `success`
+  （run `46865160002`）。本地能稳定验证的后端是 `wasm-gc`（主）与 `js`（次）。
+- **输入规模上限**：`DamerauLevenshtein`（完整版）是全矩阵实现，长串会分配 `O(nm)` 内存；
+  数千码点级别的文本请改用 Levenshtein 或分段处理（同见「已知限制」）。
+  其余算法为 `O(nm)` 时间、`O(m)` 或 `O(n+m)` 空间，`top_k` 额外占 `O(k)` 的堆。
 
 ## 快速开始
 
@@ -208,7 +248,7 @@ Top-3:
   外加长串两端的截断窗口（长度 `1..n-1` 的前缀与后缀）。双空返回 `1.0`、单边空返回 `0.0`。
 - **与 RapidFuzz 的关系**：RapidFuzz 的 `fuzz.partial_ratio` 允许**两侧子串都截断**（半全局对齐），
   对齐集合是本包的超集，因此本包的分数是它的**下界**。47 组夹具上两者逐值相同；
-  另用 426 组样例（多词、空白变体、中文）实测，3 组不一致（0.7%），且本包始终不高于它。
+  另用 `python tools/partial_ratio_probe.py` 在 426 组确定性样例（多词、空白变体、中文）上复测（2026-12-02，seed 20261204）：6 组不一致（1.4%），且本包始终不高于它；换 seed 复测为 1/426、4/426，1000 组为 10/1000，差异是稀疏长尾而非系统性偏差。
   需要完全一致的分数时得实现半全局对齐，本包不提供。
 - **`token_sort_ratio` / `token_set_ratio`** 与 RapidFuzz 的 `fuzz` 同名函数在夹具上逐值一致
   （容差 `1e-9`），切词按 Unicode 空白，排序按**码点序**（不是 UTF-16 码元序，
@@ -258,17 +298,20 @@ Top-3:
 CLI 用 `wasm-gc` 跑是因为 `moon run --target js` 下 `@env.args()` 只拿到脚本路径、拿不到 `--` 之后的参数
 （工具链行为，与本包无关）；`wasm-gc` 下参数正常传递。
 
-基准实测（本机 AMD Ryzen 7 7435H、Windows、`moon 0.1.20261104`、debug 构建，每项 3 轮取最小值）：
+基准实测（本机 AMD Ryzen 7 7435H、Windows、`moon 0.1.20261104`、debug 构建，2026-12-02 复测）：
+绝对耗时取自一次代表性运行（每项 3 轮最小值），加速比取 5 次运行的中位数并给出区间——笔记本上有明显的
+频率/后台噪声，单次读数会跳：
 
-| 场景 | 候选平均长度 | query | `top_k` 暴力 | 索引建表 | `Index::search` | 单次检索加速 | 建表+1 次检索 vs 暴力 |
+| 场景 | 候选平均长度 | query | `top_k` 暴力 | 索引建表 | `Index::search` | 单次检索加速（5 次中位数，区间） | 建表+1 次检索 vs 暴力 |
 |---|---|---|---|---|---|---|---|
-| 1 短候选（名字类） | 15 码点 | `moon bit fuzzy`（14） | 297.0 ms | 158.6 ms | 320.7 ms | 0.93 倍 | 1.61 倍 |
-| 2 长候选（标题类） | 60 码点 | `qgram`（5） | 577.6 ms | 760.6 ms | 185.2 ms | 3.12 倍 | 1.64 倍 |
+| 1 短候选（名字类） | 15 码点 | `moon bit fuzzy`（14） | 312.0 ms | 163.6 ms | 361.3 ms | 1.03 倍（0.84–1.08） | 1.68 倍 |
+| 2 长候选（标题类） | 60 码点 | `qgram`（5） | 558.4 ms | 791.0 ms | 185.9 ms | 3.53 倍（3.37–3.63） | 1.75 倍 |
 
 两个场景的 `Index::search` 结果都与 `top_k` 逐项相同（基准里逐条断言）。读数要点：
 
-- 场景 2 索引快 3.12 倍，是因为 query 很短、候选很长，长度上界能排掉绝大多数候选；
-- 场景 1 索引比暴力法慢，是因为长度彼此接近，上界几乎剪不掉东西，只多了一层判定开销；
+- 场景 2 索引快 3.5 倍左右，是因为 query 很短、候选很长，长度上界能排掉绝大多数候选；
+- 场景 1 索引与暴力法基本打平（中位数 1.03 倍，区间下限还低于 1），因为长度彼此接近，
+  上界几乎剪不掉东西，只多了一层判定开销；
 - 建表很贵（`O(N·L)`），所以索引只在**同一候选集被检索多次**时才划算——场景 1、2 单算建表都亏。
 
 ## 归一化分母
@@ -359,16 +402,18 @@ Hamming 不等长跳过、`key` 取字段等用例。
   需要字素簇语义时请在调用前自行规范化。
 - **索引的实际能力与边界**：`Index` 用码点 n-gram 倒排表裁剪候选，池外候选若被长度上界或 q-gram 上界
   判定为「不可能进前 k」就跳过。加速幅度取决于候选与 query 的长度关系：query 很短、候选很长时
-  长度上界能排掉绝大多数候选（实测 3.12 倍）；长度彼此接近时上界几乎剪不掉东西，索引反而比
-  暴力法慢（实测 0.93 倍）。Jaro / JaroWinkler 恒无加速。索引不改变结果集，这一点由与 `top_k`
-  的逐项一致性测试保证。
+  长度上界能排掉绝大多数候选（实测 3.5 倍左右）；长度彼此接近时上界几乎剪不掉东西，索引与
+  暴力法打平甚至更慢（实测中位数 1.03 倍，区间 0.84–1.08）。Jaro / JaroWinkler 恒无加速。
+  索引不改变结果集，这一点由与 `top_k` 的逐项一致性测试保证。
 - **`partial_ratio` 是 RapidFuzz 的下界**：RapidFuzz 用半全局对齐（两侧子串都能截断），
-  本包只枚举长串上的全长窗口与两端截断窗口，因此分数可能更低（实测 426 组里 3 组不一致，0.7%）。
+  本包只枚举长串上的全长窗口与两端截断窗口，因此分数可能更低（复测 426 组里 6 组不一致，1.4%）。
   `token_*` 两个函数与 RapidFuzz 逐值一致。
 - **DamerauLevenshtein 是全矩阵实现**：长串（数千码点）会分配 `O(nm)` 内存，
   对超长文本请先用 Levenshtein 或分段。
-- 未发布到 mooncakes.io，无法 `moon add`。
 
 ## 许可证
 
 Apache-2.0，见 `LICENSE`。
+
+本项目的作者同意主办方在**保留作者署名**的前提下，将本项目用于赛事宣传、官网展示、社区文章、
+技术分享和生态推广（依据《MoonBit 黑客松大赛章程》第七章「开源与成果提交要求」第 10 条）。
