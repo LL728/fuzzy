@@ -396,6 +396,14 @@ Hamming 不等长跳过、`key` 取字段等用例。
 `partial_ratio` 比对两列，一列是按本包口径算出的参考值（逐值一致），一列是 RapidFuzz 的值
 （断言本包不高于它）。
 
+探针脚本 `tools/partial_ratio_probe.py` 用于复测 `partial_ratio` 与 RapidFuzz 的差异率（本文档中
+「426 组里 6 组不一致」即由它产出），它需要 `rapidfuzz` 才能运行：`pip install rapidfuzz` 后
+`python tools/partial_ratio_probe.py 426 20261204`。
+
+若所在环境装不上 `rapidfuzz`（例如 PyPI 连接被重置、或所用镜像未收录该包），**验证不受影响**：
+`moon test` 比对的是已提交的夹具文件 `rapidfuzz_vectors_wbtest.mbt` 与 `fuzz_vectors_wbtest.mbt`，
+运行期不需要这个包；只有「重新生成夹具」或「复测差异率」两个动作才需要。
+
 ## 已知限制
 
 - **码点粒度，不是字素簇**：`e` + 组合重音（两个码点）与 `é`（一个码点）视为不同长度。
