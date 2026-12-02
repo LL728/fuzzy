@@ -47,6 +47,12 @@ jobs:
       - name: 测试（js）
         run: moon test --target js
 
+      # 示例代码以前从没被 CI 跑过；这里只跑 basic 与 cli，bench 属耗时步骤不进必跑
+      - name: 测试（示例 e2e）
+        run: |
+          moon run examples/basic --target wasm-gc
+          moon run examples/cli --target wasm-gc -- aple 3
+
       # 本机（Windows）缺 MSVC，跑不了 native；ubuntu-latest 自带 gcc，在这里补上
       - name: 测试（native）
         run: moon test --target native
