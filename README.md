@@ -16,13 +16,13 @@ n-gram 索引三层能力，现有 MoonBit 生态只提供第一层之前的算�
 | 2 Metric 枚举与 8 个算法的统一调度 | 已完成：每算法 ≥3 组用例；Hamming 不等长显式 `None` |
 | 3 Top-K 候选检索 | 已完成：k 大小最小堆（`O(n log k)`）、cutoff 剪枝、同分按原始下标升序；与全排序结果对拍 |
 | 4 `extract_one` / `extract_all` 便捷接口 | 已完成：`top_k` 上的薄封装，无新增检索逻辑 |
-| 5 部分匹配打分（`partial_ratio` / `token_sort_ratio` / `token_set_ratio`） | 未实现 |
+| 5 部分匹配打分（`partial_ratio` / `token_sort_ratio` / `token_set_ratio`） | 已完成：`token_*` 与 RapidFuzz 逐值一致；`partial_ratio` 是 RapidFuzz 的下界 |
 | 6 n-gram 倒排索引加速 | 未实现 |
 | 7 示例与基准（10 万条候选对比暴力法/索引法） | 未实现 |
 
-按开发任务说明建议的「增量开发、一次一个功能」，已落地功能 1-4：归一化打分、8 算法调度、
-Top-K 候选检索、`extract_one` / `extract_all` 便捷接口。仍然没有部分匹配打分、n-gram 索引与示例。
-**API 在功能 5-7 落地前不承诺稳定。**
+按开发任务说明建议的「增量开发、一次一个功能」，已落地功能 1-5：归一化打分、8 算法调度、
+Top-K 候选检索、`extract_one` / `extract_all` 便捷接口、部分匹配打分。仍然没有 n-gram 索引与示例。
+**API 在功能 6-7 落地前不承诺稳定。**
 
 ## 与生态里已有包的边界
 
@@ -193,6 +193,27 @@ Top-3:
 两者都是 `top_k` 的薄封装，`k` 分别取 `1` 和 `choices.length()`，没有额外的检索逻辑，
 因此与 `top_k` 的结果逐项一致（测试里按 1e-9 逐一比对）。
 
+### 部分匹配层（功能 5）
+
+| 函数 | 说明 |
+|---|---|
+| `partial_ratio(a, b) -> Double` | 以较短串长度为窗口在较长串上滑动，取窗口内 Indel 归一化相似度的最大值 |
+| `token_sort_ratio(a, b) -> Double` | 切词 → 码点序排序 → 单空格拼接 → Indel 归一化相似度 |
+| `token_set_ratio(a, b) -> Double` | 取交集 / 差集组合的三个分数最大值；子集关系直接 `1.0` |
+
+口径细节：
+
+- **`partial_ratio` 的窗口集**：长串上长度恰为短串长度的全部窗口（起点 `0..m-n`），
+  外加长串两端的截断窗口（长度 `1..n-1` 的前缀与后缀）。双空返回 `1.0`、单边空返回 `0.0`。
+- **与 RapidFuzz 的关系**：RapidFuzz 的 `fuzz.partial_ratio` 允许**两侧子串都截断**（半全局对齐），
+  对齐集合是本包的超集，因此本包的分数是它的**下界**。47 组夹具上两者逐值相同；
+  另用 426 组样例（多词、空白变体、中文）实测，3 组不一致（0.7%），且本包始终不高于它。
+  需要完全一致的分数时得实现半全局对齐，本包不提供。
+- **`token_sort_ratio` / `token_set_ratio`** 与 RapidFuzz 的 `fuzz` 同名函数在夹具上逐值一致
+  （容差 `1e-9`），切词按 Unicode 空白，排序按**码点序**（不是 UTF-16 码元序，
+  这样增补平面字符的顺序与 Python 一致）。
+- 三个函数都不做大小写折叠与 Unicode 规范化。
+
 ### 归一化分母
 
 | 算法 | `distance` 定义 | 归一化分母 |
@@ -221,6 +242,9 @@ Top-3:
 6. 打分层不做大小写折叠、不做 Unicode 规范化；需要时由调用方先归一化输入。
 7. **Top-K 的取舍边界**（`top_k`）：`k <= 0` 与空候选集都返回 `[]`；`score_cutoff` 是闭区间的下界
    （`>=` 保留）；同分严格按候选原始下标升序，不依赖堆内顺序的稳定性；`None` 候选静默跳过。
+8. **部分匹配的边界**（功能 5）：`partial_ratio` 双空 `1.0`、单边空 `0.0`；`token_sort_ratio` 遇全空白
+   输入退化成空串比较（双空 `1.0`）；`token_set_ratio` 任一边没有词就返回 `0.0`，交集非空且有一边
+   没有差集（子集关系）返回 `1.0`。切词只按 Unicode 空白，不做标点/大小写处理。
 
 ## 复杂度
 
@@ -233,6 +257,9 @@ Top-3:
 | Jaro / JaroWinkler | `O(nm)` 最坏（匹配窗口扫描） | `O(n+m)` |
 | Hamming | `O(n)` | `O(n+m)`（码点数组） |
 | `top_k`（功能 3） | `O(n log k)` 次堆比较 + 每个候选一次打分 | `O(k)`（堆）+ 单个候选的码点数组 |
+| `partial_ratio` | 约 `m+n` 个窗口 × 每个窗口一次 Indel，`O((m+n)·n²)` | `O(n+m)` |
+| `token_sort_ratio` | 切词排序 `O(k log k)` + 一次 Indel `O(nm)` | `O(n+m)` |
+| `token_set_ratio` | 3 次 Indel 量级，`O(nm)` | `O(n+m)` |
 
 ## 正确性验证
 
@@ -260,7 +287,12 @@ Top-K 的验证方式（功能 3）：把同样一批候选用**全排序**独�
 逐条比对候选与分数（容差 `1e-9`），另加 k=0、k 大于候选数、cutoff=1、同分下标升序、
 Hamming 不等长跳过、`key` 取字段等用例。
 
-当前 `moon test --target wasm-gc` 与 `--target js` 均为 54 个用例全绿。
+当前 `moon test --target wasm-gc` 与 `--target js` 均为 66 个用例全绿。
+
+部分匹配的对拍夹具在 `fuzz_vectors_wbtest.mbt`（同样由 `tools/rapidfuzz_reference.py` 生成，
+47 组用例）：`token_sort_ratio` / `token_set_ratio` 与 RapidFuzz 逐值比对；
+`partial_ratio` 比对两列，一列是按本包口径算出的参考值（逐值一致），一列是 RapidFuzz 的值
+（断言本包不高于它）。
 
 ## 已知限制
 
@@ -268,8 +300,10 @@ Hamming 不等长跳过、`key` 取字段等用例。
   需要字素簇语义时请在调用前自行规范化。
 - **检索仅线性扫描，尚无索引**：功能 3 的 `top_k` 对候选集逐条打分并用堆维护前 `k` 条，
   复杂度 `O(n log k)`。`10 万条 × 8 算法` 量级下每个候选都要做一次完整距离计算，没有倒排索引
-  裁剪候选集；n-gram 索引计划在功能 6。功能 4-7（`extract_*`、部分匹配打分、索引、基准示例）
-  尚未实现。
+  裁剪候选集；n-gram 索引计划在功能 6。功能 6-7（索引、基准示例）尚未实现。
+- **`partial_ratio` 是 RapidFuzz 的下界**：RapidFuzz 用半全局对齐（两侧子串都能截断），
+  本包只枚举长串上的全长窗口与两端截断窗口，因此分数可能更低（实测 426 组里 3 组不一致，0.7%）。
+  `token_*` 两个函数与 RapidFuzz 逐值一致。
 - **DamerauLevenshtein 是全矩阵实现**：长串（数千码点）会分配 `O(nm)` 内存，
   对超长文本请先用 Levenshtein 或分段。
 - 未发布到 mooncakes.io，无法 `moon add`。

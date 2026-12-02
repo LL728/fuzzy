@@ -1,7 +1,8 @@
-"""生成 `rapidfuzz_vectors_wbtest.mbt` 的参考值夹具。
+"""生成 `rapidfuzz_vectors_wbtest.mbt` 与 `fuzz_vectors_wbtest.mbt` 的参考值夹具。
 
 用途：本包的 `_wbtest.mbt` 用这些夹具对拍 RapidFuzz 的 `distance` 与
-`normalized_similarity`，容差 1e-9。夹具是生成物，不要手改。
+`normalized_similarity`（以及 `fuzz` 层的三个部分匹配函数）输出，容差 1e-9。
+夹具是生成物，不要手改。
 
 用法（在本项目根目录执行）：
 
@@ -15,6 +16,7 @@ import sys
 from pathlib import Path
 
 from rapidfuzz import __version__
+from rapidfuzz import fuzz
 from rapidfuzz.distance import (
     DamerauLevenshtein,
     Hamming,
@@ -145,12 +147,130 @@ def render(cases: list[tuple[str, str]]) -> str:
     return "\n".join(lines)
 
 
+FUZZ_CURATED = [
+    ("", ""),
+    ("", "abc"),
+    ("abc", ""),
+    ("abc", "abc"),
+    ("abc", "xyz"),
+    ("abc", "xxabcxx"),
+    ("abc", "abxcd"),
+    ("abc", "xab"),
+    ("abc", "abcxx"),
+    ("a b c", "c b a"),
+    ("  a  b ", "b a"),
+    ("a b a", "b a"),
+    ("fuzzy wuzzy was a bear", "wuzzy fuzzy was a bear"),
+    ("fuzzy was a bear", "fuzzy fuzzy was a bear"),
+    ("fuzzy was a bear but not a dog", "fuzzy was a bear"),
+    ("fuzzy was a bear but not a dog", "fuzzy was a bear but not a cat"),
+    ("one two three", "one two three four five"),
+    ("你好 世界", "世界 你好"),
+    ("日本語", "テスト 日本語"),
+    ("kitten", "sitting"),
+    ("moonshot", "moon"),
+    ("héllo wörld", "hello world"),
+    ("a\tb\tc", "c b a"),
+]
+
+FUZZ_TOKENS = ["ab", "abc", "cd", "efg", "hi", "jk", "mn", "opq", "rst"]
+FUZZ_CJK = ["你好", "世界", "模糊", "匹配"]
+
+
+def fuzz_random_cases(count: int, seed: int) -> list[tuple[str, str]]:
+    """确定性的随机多词用例：词表里混少量中文，分隔符在空格与制表符之间切换。"""
+    rng = random.Random(seed)
+    cases: list[tuple[str, str]] = []
+    for _ in range(count):
+        n1 = rng.randint(0, 4)
+        n2 = rng.randint(0, 4)
+        tokens_a = [rng.choice(FUZZ_TOKENS) for _ in range(n1)]
+        tokens_b = [rng.choice(FUZZ_TOKENS) for _ in range(n2)]
+        if rng.random() < 0.2:
+            tokens_a.append(rng.choice(FUZZ_CJK))
+        if rng.random() < 0.2:
+            tokens_b.append(rng.choice(FUZZ_CJK))
+        sep = rng.choice([" ", "  ", "\t"])
+        cases.append((sep.join(tokens_a), " ".join(tokens_b)))
+    return cases
+
+
+def spec_partial_ratio(a: str, b: str) -> float:
+    """与 `fuzz.mbt` 的 `partial_ratio` 同口径：长度恰为 n 的窗口 + 两端截断窗口。"""
+    if not a and not b:
+        return 1.0
+    if not a or not b:
+        return 0.0
+    short, long = (a, b) if len(a) <= len(b) else (b, a)
+    n, m = len(short), len(long)
+    best = 0.0
+    for i in range(0, m - n + 1):
+        best = max(best, float(Indel.normalized_similarity(short, long[i : i + n])))
+    for length in range(1, n):
+        best = max(best, float(Indel.normalized_similarity(short, long[:length])))
+        best = max(best, float(Indel.normalized_similarity(short, long[m - length :])))
+    return best
+
+
+def render_fuzz(cases: list[tuple[str, str]]) -> str:
+    lines: list[str] = []
+    lines.append("// 自动生成，勿手改。生成命令：python tools/rapidfuzz_reference.py")
+    lines.append(f"// 参考实现：RapidFuzz {REFERENCE_VERSION}；容差 1e-9。")
+    lines.append("")
+    lines.append("///|")
+    lines.append("/// 部分匹配对拍用例：两列分别对应 (a, b)。")
+    lines.append("let fuzz_cases : Array[(String, String)] = [")
+    for a, b in cases:
+        lines.append(f"  ({moon_string(a)}, {moon_string(b)}),")
+    lines.append("]")
+    lines.append("")
+
+    lines.append("///|")
+    lines.append("/// `partial_ratio` 的参考值，按本包口径（长度 n 的窗口 + 两端截断窗口）计算。")
+    lines.append("let fuzz_partial_expected : Array[Double] = [")
+    for a, b in cases:
+        lines.append(f"  {moon_double(spec_partial_ratio(a, b))},")
+    lines.append("]")
+    lines.append("")
+
+    lines.append("///|")
+    lines.append("/// `RapidFuzz fuzz.partial_ratio` 的值（0..1），用于断言「本包结果不高于它」。")
+    lines.append("let fuzz_partial_rapidfuzz : Array[Double] = [")
+    for a, b in cases:
+        lines.append(f"  {moon_double(float(fuzz.partial_ratio(a, b)) / 100)},")
+    lines.append("]")
+    lines.append("")
+
+    lines.append("///|")
+    lines.append("/// `RapidFuzz fuzz.token_sort_ratio` 的值（0..1）。")
+    lines.append("let fuzz_token_sort_ref : Array[Double] = [")
+    for a, b in cases:
+        lines.append(f"  {moon_double(float(fuzz.token_sort_ratio(a, b)) / 100)},")
+    lines.append("]")
+    lines.append("")
+
+    lines.append("///|")
+    lines.append("/// `RapidFuzz fuzz.token_set_ratio` 的值（0..1）。")
+    lines.append("let fuzz_token_set_ref : Array[Double] = [")
+    for a, b in cases:
+        lines.append(f"  {moon_double(float(fuzz.token_set_ratio(a, b)) / 100)},")
+    lines.append("]")
+    lines.append("")
+    return "\n".join(lines)
+
+
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
-    target = Path(__file__).resolve().parent.parent / "rapidfuzz_vectors_wbtest.mbt"
+    root = Path(__file__).resolve().parent.parent
+    target = root / "rapidfuzz_vectors_wbtest.mbt"
     cases = CURATED + random_cases(count=12, seed=20261202)
     target.write_text(render(cases), encoding="utf-8")
     print(f"wrote {target} with {len(cases)} cases (RapidFuzz {REFERENCE_VERSION})")
+
+    fuzz_target = root / "fuzz_vectors_wbtest.mbt"
+    fuzz_cases = FUZZ_CURATED + fuzz_random_cases(count=24, seed=20261203)
+    fuzz_target.write_text(render_fuzz(fuzz_cases), encoding="utf-8")
+    print(f"wrote {fuzz_target} with {len(fuzz_cases)} cases (RapidFuzz {REFERENCE_VERSION})")
 
 
 if __name__ == "__main__":

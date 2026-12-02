@@ -34,6 +34,12 @@ pub fn normalized_similarity(String, String, Metric) -> Double
 
 pub fn osa_distance(String, String) -> Int32
 
+pub fn partial_ratio(String, String) -> Double
+
+pub fn token_set_ratio(String, String) -> Double
+
+pub fn token_sort_ratio(String, String) -> Double
+
 pub fn[A] top_k(Array[A], String, Int32, Double, Metric, (A) -> String) -> Array[(A, Double)]
 
 // Errors
