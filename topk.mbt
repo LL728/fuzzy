@@ -1,9 +1,18 @@
 ///|
-/// 堆里的一条候选记录：归一化分数、在 `choices` 里的原始下标、候选值。
+/// 堆里的一条候选记录：归一化分数、在候选集里的原始下标、候选值。
 priv struct TopKEntry[A] {
   score : Double
   index : Int32
   value : A
+}
+
+///|
+/// 容量为 `limit` 的最小堆，堆顶是「当前 Top-K 里最差」的那条。
+///
+/// `top_k` 与 `Index::search` 共用这一个实现，改堆序只需改这里。
+priv struct TopKHeap[A] {
+  entries : Array[TopKEntry[A]]
+  limit : Int32
 }
 
 ///|
@@ -58,6 +67,65 @@ fn[A] heap_sift_down(heap : Array[TopKEntry[A]], start : Int32) -> Unit {
 }
 
 ///|
+/// 建一个容量为 `limit` 的空堆。
+fn[A] TopKHeap::new(limit : Int32) -> TopKHeap[A] {
+  { entries: Array(capacity=limit), limit, }
+}
+
+///|
+/// 尝试把一条候选放进堆：没装满就入堆，装满后只在比堆顶更优时替换堆顶。
+fn[A] TopKHeap::offer(
+  self : TopKHeap[A],
+  score : Double,
+  index : Int32,
+  value : A,
+) -> Unit {
+  let entry : TopKEntry[A] = { score, index, value, }
+  if self.entries.length() < self.limit {
+    self.entries.push(entry)
+    heap_sift_up(self.entries, self.entries.length() - 1)
+  } else if self.limit > 0 && entry_is_worse(self.entries[0], entry) {
+    self.entries[0] = entry
+    heap_sift_down(self.entries, 0)
+  }
+}
+
+///|
+/// 堆是否已经装满（此时堆顶分数就是当前的入选门槛）。
+fn[A] TopKHeap::is_full(self : TopKHeap[A]) -> Bool {
+  self.limit > 0 && self.entries.length() >= self.limit
+}
+
+///|
+/// 堆顶（当前 Top-K 里最差）的分数；调用方必须先确保堆非空。
+fn[A] TopKHeap::worst_score(self : TopKHeap[A]) -> Double {
+  self.entries[0].score
+}
+
+///|
+/// 把堆里的条目按「分数降序、同分下标升序」输出。
+fn[A] TopKHeap::into_result(self : TopKHeap[A]) -> Array[(A, Double)] {
+  self.entries.sort_by(fn(a, b) {
+    if a.score > b.score {
+      -1
+    } else if a.score < b.score {
+      1
+    } else if a.index < b.index {
+      -1
+    } else if a.index > b.index {
+      1
+    } else {
+      0
+    }
+  })
+  let result : Array[(A, Double)] = []
+  for i = 0; i < self.entries.length(); i = i + 1 {
+    result.push((self.entries[i].value, self.entries[i].score))
+  }
+  result
+}
+
+///|
 /// 从 `choices` 中找出与 `query` 最相似的至多 `k` 个候选。
 ///
 /// - 打分：`metric.normalized_similarity_opt(key(choice), query)`，复用功能 1、2 的
@@ -82,42 +150,16 @@ pub fn[A] top_k(
   if k <= 0 || choices.length() == 0 {
     return []
   }
-  let limit = min_int(k, choices.length())
-  let heap : Array[TopKEntry[A]] = Array(capacity=limit)
+  let heap = TopKHeap::new(min_int(k, choices.length()))
   for i = 0; i < choices.length(); i = i + 1 {
     let text = key(choices[i])
     match metric.normalized_similarity_opt(text, query) {
       None => () // Hamming 长度不等：跳过该候选
       Some(score) =>
         if score >= score_cutoff {
-          let entry : TopKEntry[A] = { score, index: i, value: choices[i], }
-          if heap.length() < limit {
-            heap.push(entry)
-            heap_sift_up(heap, heap.length() - 1)
-          } else if entry_is_worse(heap[0], entry) {
-            heap[0] = entry
-            heap_sift_down(heap, 0)
-          }
+          heap.offer(score, i, choices[i])
         }
     }
   }
-  // 只对堆里的 k 条排序，输出降序（同分下标升序）。
-  heap.sort_by(fn(a, b) {
-    if a.score > b.score {
-      -1
-    } else if a.score < b.score {
-      1
-    } else if a.index < b.index {
-      -1
-    } else if a.index > b.index {
-      1
-    } else {
-      0
-    }
-  })
-  let result : Array[(A, Double)] = []
-  for i = 0; i < heap.length(); i = i + 1 {
-    result.push((heap[i].value, heap[i].score))
-  }
-  result
+  heap.into_result()
 }

@@ -17,12 +17,13 @@ n-gram 索引三层能力，现有 MoonBit 生态只提供第一层之前的算�
 | 3 Top-K 候选检索 | 已完成：k 大小最小堆（`O(n log k)`）、cutoff 剪枝、同分按原始下标升序；与全排序结果对拍 |
 | 4 `extract_one` / `extract_all` 便捷接口 | 已完成：`top_k` 上的薄封装，无新增检索逻辑 |
 | 5 部分匹配打分（`partial_ratio` / `token_sort_ratio` / `token_set_ratio`） | 已完成：`token_*` 与 RapidFuzz 逐值一致；`partial_ratio` 是 RapidFuzz 的下界 |
-| 6 n-gram 倒排索引加速 | 未实现 |
+| 6 n-gram 倒排索引加速 | 已完成：倒排表裁剪候选 + 长度/q-gram 上界守卫，结果与 `top_k` 逐项一致 |
 | 7 示例与基准（10 万条候选对比暴力法/索引法） | 未实现 |
 
-按开发任务说明建议的「增量开发、一次一个功能」，已落地功能 1-5：归一化打分、8 算法调度、
-Top-K 候选检索、`extract_one` / `extract_all` 便捷接口、部分匹配打分。仍然没有 n-gram 索引与示例。
-**API 在功能 6-7 落地前不承诺稳定。**
+按开发任务说明建议的「增量开发、一次一个功能」，已落地功能 1-6：归一化打分、8 算法调度、
+Top-K 候选检索、`extract_one` / `extract_all` 便捷接口、部分匹配打分、n-gram 倒排索引。
+仍然没有示例与基准（功能 7）。
+**API 在功能 7 落地前不承诺稳定。**
 
 ## 与生态里已有包的边界
 
@@ -214,6 +215,27 @@ Top-3:
   这样增补平面字符的顺序与 Python 一致）。
 - 三个函数都不做大小写折叠与 Unicode 规范化。
 
+### 索引层（功能 6）
+
+| 接口 | 说明 |
+|---|---|
+| `Index::build(choices, n, key) -> Index[A]` | 建倒排索引：把每个候选的 `key` 文本拆成码点 n-gram，记录「gram → 候选下标」；`n` 常用 3，`< 1` 时按 1 处理 |
+| `Index::search(self, query, k, score_cutoff, metric) -> Array[(A, Double)]` | 检索；结果与 `top_k(choices, query, k, score_cutoff, metric, key)` 逐项相同 |
+
+实现与边界：
+
+- 候选池是 query 的 n-gram 命中候选的并集，只对池内候选算精确分数；排序复用 `topk.mbt` 的同一个
+  `TopKHeap`，不是第二份堆实现。
+- **候选池为空时退回全量扫描**（query 短于 `n`、或 gram 全部未命中都会走到这里），不会返回空结果。
+- **精确性守卫**：池外候选如果可能达到门槛（用上界判断），就退回全量扫描，所以索引从不改变结果集。
+  上界有两种：
+  - 长度上界：`sim <= 1 - |Δlen| / 分母`（对 8 个算法都成立）；
+  - q-gram 上界：与 query 没有任何共同 n-gram 时 `d >= (len_query - n + 1) / n`，换算成相似度上界。
+    这个下界对 Levenshtein / LCSseq / Indel 成立；DamerauLevenshtein / OSA 一次对换只算 1 次编辑、
+    却能破坏超过 n 个 gram，因此它们只用长度上界。
+- **Jaro / JaroWinkler 没有可用的上界**，只要有池外候选就退回全量扫描——这两个算法上索引等于线性扫描，
+  `Index::search` 的正确性不受影响，只是没有加速。
+
 ### 归一化分母
 
 | 算法 | `distance` 定义 | 归一化分母 |
@@ -260,6 +282,8 @@ Top-3:
 | `partial_ratio` | 约 `m+n` 个窗口 × 每个窗口一次 Indel，`O((m+n)·n²)` | `O(n+m)` |
 | `token_sort_ratio` | 切词排序 `O(k log k)` + 一次 Indel `O(nm)` | `O(n+m)` |
 | `token_set_ratio` | 3 次 Indel 量级，`O(nm)` | `O(n+m)` |
+| `Index::build` | `O(N·L)`（N 条候选、平均 L 码点） | `O(N·L)`（倒排表 + 缓存文本） |
+| `Index::search` | 命中时 `O(|池|·nm + N)`；守卫触发则退回 `O(N·nm)` | `O(k + N)` |
 
 ## 正确性验证
 
@@ -287,7 +311,7 @@ Top-K 的验证方式（功能 3）：把同样一批候选用**全排序**独�
 逐条比对候选与分数（容差 `1e-9`），另加 k=0、k 大于候选数、cutoff=1、同分下标升序、
 Hamming 不等长跳过、`key` 取字段等用例。
 
-当前 `moon test --target wasm-gc` 与 `--target js` 均为 66 个用例全绿。
+当前 `moon test --target wasm-gc` 与 `--target js` 均为 78 个用例全绿。
 
 部分匹配的对拍夹具在 `fuzz_vectors_wbtest.mbt`（同样由 `tools/rapidfuzz_reference.py` 生成，
 47 组用例）：`token_sort_ratio` / `token_set_ratio` 与 RapidFuzz 逐值比对；
@@ -298,9 +322,10 @@ Hamming 不等长跳过、`key` 取字段等用例。
 
 - **码点粒度，不是字素簇**：`e` + 组合重音（两个码点）与 `é`（一个码点）视为不同长度。
   需要字素簇语义时请在调用前自行规范化。
-- **检索仅线性扫描，尚无索引**：功能 3 的 `top_k` 对候选集逐条打分并用堆维护前 `k` 条，
-  复杂度 `O(n log k)`。`10 万条 × 8 算法` 量级下每个候选都要做一次完整距离计算，没有倒排索引
-  裁剪候选集；n-gram 索引计划在功能 6。功能 6-7（索引、基准示例）尚未实现。
+- **索引的实际能力与边界**：`Index` 用码点 n-gram 倒排表裁剪候选，池外候选若被长度上界或 q-gram 上界
+  判定为「不可能进前 k」，就可以安全跳过；但只要有一条池外候选的上界达到门槛，整次检索就退回全量扫描。
+  因此等长候选集、以及 Jaro / JaroWinkler 上基本拿不到加速，加速幅度取决于候选长度的离散程度。
+  索引不改变结果集，这一点由与 `top_k` 的逐项一致性测试保证。
 - **`partial_ratio` 是 RapidFuzz 的下界**：RapidFuzz 用半全局对齐（两侧子串都能截断），
   本包只枚举长串上的全长窗口与两端截断窗口，因此分数可能更低（实测 426 组里 3 组不一致，0.7%）。
   `token_*` 两个函数与 RapidFuzz 逐值一致。

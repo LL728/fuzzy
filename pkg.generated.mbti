@@ -45,6 +45,15 @@ pub fn[A] top_k(Array[A], String, Int32, Double, Metric, (A) -> String) -> Array
 // Errors
 
 // Types and methods
+pub(all) struct Index[A] {
+  choices : Array[A]
+  keys : Array[String]
+  grams : Map[String, Array[Int32]]
+  n : Int32
+}
+pub fn[A] Index::build(Array[A], Int32, (A) -> String) -> Self[A]
+pub fn[A] Index::search(Self[A], String, Int32, Double, Metric) -> Array[(A, Double)]
+
 pub(all) enum Metric {
   Levenshtein
   DamerauLevenshtein

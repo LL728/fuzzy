@@ -1,0 +1,212 @@
+///|
+/// 一致性断言：索引检索与 `top_k` 必须逐项相同（候选与分数，容差 1e-9）。
+fn[A : Eq] assert_index_matches_top_k(
+  index : Index[A],
+  choices : Array[A],
+  query : String,
+  k : Int32,
+  score_cutoff : Double,
+  metric : Metric,
+  key : (A) -> String,
+  label : String,
+) -> Unit {
+  let actual = index.search(query, k, score_cutoff, metric)
+  let expected = top_k(choices, query, k, score_cutoff, metric, key)
+  if actual.length() != expected.length() {
+    abort(
+      "fuzzy: \{label}: 条数不一致（索引=\{actual.length()}，top_k=\{expected.length()}）",
+    )
+  }
+  for i = 0; i < expected.length(); i = i + 1 {
+    if actual[i].0 != expected[i].0 {
+      abort("fuzzy: \{label}: 第 \{i} 条候选不一致")
+    }
+    assert_close(actual[i].1, expected[i].1, "\{label}: 第 \{i} 条分数")
+  }
+}
+
+///|
+/// 全指标 × 多 k × 多 cutoff 的一致性矩阵。
+fn[A : Eq] check_matrix(
+  choices : Array[A],
+  query : String,
+  n : Int32,
+  key : (A) -> String,
+  label : String,
+) -> Unit {
+  let index = Index::build(choices, n, key)
+  let metrics : Array[Metric] = [
+    Metric::Levenshtein,
+    Metric::DamerauLevenshtein,
+    Metric::OSA,
+    Metric::Hamming,
+    Metric::Jaro,
+    Metric::JaroWinkler,
+    Metric::LCSseq,
+    Metric::Indel,
+  ]
+  let ks : Array[Int32] = [1, 3, 10]
+  let cutoffs : Array[Double] = [0.0, 0.5]
+  for m = 0; m < metrics.length(); m = m + 1 {
+    for ki = 0; ki < ks.length(); ki = ki + 1 {
+      for ci = 0; ci < cutoffs.length(); ci = ci + 1 {
+        assert_index_matches_top_k(
+          index,
+          choices,
+          query,
+          ks[ki],
+          cutoffs[ci],
+          metrics[m],
+          key,
+          "\{label} n=\{n} \{metrics[m].name()} k=\{ks[ki]} cutoff=\{cutoffs[ci]}",
+        )
+      }
+    }
+  }
+}
+
+///|
+test "一致性（候选集 1：英文单词，长度参差，含空串）" {
+  let choices : Array[String] = [
+    "moonshot", "moon", "month", "mars", "mood", "noon", "boon", "spoon", "monsoon",
+    "mo", "m", "",
+  ]
+  check_matrix(choices, "moon", 3, fn(s) { s }, "英文")
+}
+
+///|
+test "一致性（候选集 2：中文）" {
+  let choices : Array[String] = [
+    "你好世界", "你好", "世界", "模糊匹配", "日本語", "テスト",
+    "你",
+  ]
+  check_matrix(choices, "你好", 3, fn(s) { s }, "中文")
+}
+
+///|
+test "一致性（候选集 3：emoji）" {
+  let choices : Array[String] = [
+    "🙂🙂🙂", "🙂mo🙂on", "moon😀", "😀😀", "ab😀cd", "帮助🙂",
+  ]
+  check_matrix(choices, "moon", 3, fn(s) { s }, "emoji")
+}
+
+///|
+test "一致性（候选集 4：单元素）" {
+  let choices : Array[String] = ["abc"]
+  check_matrix(choices, "abd", 3, fn(s) { s }, "单元素")
+}
+
+///|
+test "一致性（候选集 5：空集）" {
+  let choices : Array[String] = []
+  let index = Index::build(choices, 3, fn(s) { s })
+  let result = index.search("abc", 3, 0.0, Metric::Levenshtein)
+  @test.assert_eq(result.length(), 0)
+  @test.assert_eq(index.search("abc", 0, 0.0, Metric::Levenshtein).length(), 0)
+}
+
+///|
+test "n 取 1 / 2 / 3 时结果都与 top_k 一致" {
+  let choices : Array[String] = [
+    "moonshot", "moon", "month", "mars", "mood", "monsoon", "mo",
+  ]
+  check_matrix(choices, "moon", 1, fn(s) { s }, "n=1")
+  check_matrix(choices, "moon", 2, fn(s) { s }, "n=2")
+  check_matrix(choices, "moon", 3, fn(s) { s }, "n=3")
+  // 更大的 n 会让候选池更小，但结果仍必须一致
+  check_matrix(choices, "moonshot", 4, fn(s) { s }, "n=4")
+}
+
+///|
+test "query 的 n-gram 全部未命中：退回全量扫描，结果不为空" {
+  let choices : Array[String] = ["abc", "abd", "xyz", "month"]
+  let index = Index::build(choices, 3, fn(s) { s })
+  // "zzz" 的 3-gram 是 "zzz"，候选里没有 → 候选池为空
+  let result = index.search("zzz", 2, 0.0, Metric::Levenshtein)
+  @test.assert_eq(result.length(), 2)
+  let full = top_k(choices, "zzz", 2, 0.0, Metric::Levenshtein, fn(s) { s })
+  @test.assert_eq(result[0].0, full[0].0)
+  assert_close(result[0].1, full[0].1, "池空回退 第 0 条")
+  assert_close(result[1].1, full[1].1, "池空回退 第 1 条")
+}
+
+///|
+test "query 短于 n：没有 gram，等同全量扫描" {
+  let choices : Array[String] = ["moon", "mo", "month", "m"]
+  let index = Index::build(choices, 3, fn(s) { s })
+  assert_index_matches_top_k(
+    index,
+    choices,
+    "mo",
+    2,
+    0.0,
+    Metric::Levenshtein,
+    fn(s) { s },
+    "query 短于 n",
+  )
+}
+
+///|
+test "被裁掉的候选若可能更优也会被找回来（精确性守卫）" {
+  // "month" 与 "moon" 没有共同 3-gram，会被候选池排除；但它的分数 0.4 高于 cutoff 0.3，
+  // 所以守卫必须让检索退回全量扫描而不是漏掉它。
+  let choices : Array[String] = ["moon", "month"]
+  let index = Index::build(choices, 3, fn(s) { s })
+  let result = index.search("moon", 2, 0.3, Metric::Levenshtein)
+  @test.assert_eq(result.length(), 2)
+  @test.assert_eq(result[0].0, "moon")
+  @test.assert_eq(result[1].0, "month")
+  assert_close(result[1].1, 0.4, "month 分数")
+}
+
+///|
+test "Hamming：长度不等的候选被跳过（与 top_k 相同）" {
+  let choices : Array[String] = ["abc", "abcd", "ab", "ac"]
+  let index = Index::build(choices, 3, fn(s) { s })
+  assert_index_matches_top_k(
+    index,
+    choices,
+    "ab",
+    2,
+    0.0,
+    Metric::Hamming,
+    fn(s) { s },
+    "Hamming 跳过",
+  )
+  let result = index.search("ab", 2, 0.0, Metric::Hamming)
+  @test.assert_eq(result.length(), 2)
+  @test.assert_eq(result[0].0, "ab")
+}
+
+///|
+test "key 取字段：索引缓存的是 key 的文本" {
+  let choices : Array[(String, Int32)] = [
+    ("moon", 1),
+    ("moonshot", 2),
+    ("month", 3),
+    ("mars", 4),
+  ]
+  let index = Index::build(choices, 3, fn(item) { item.0 })
+  assert_index_matches_top_k(
+    index,
+    choices,
+    "moon",
+    2,
+    0.0,
+    Metric::Levenshtein,
+    fn(item) { item.0 },
+    "key 取字段",
+  )
+}
+
+///|
+test "cutoff 过滤：索引结果不包含低于 cutoff 的候选" {
+  let choices : Array[String] = ["moon", "moonshot", "month", "mars"]
+  let index = Index::build(choices, 3, fn(s) { s })
+  let result = index.search("moon", 4, 0.5, Metric::Levenshtein)
+  @test.assert_eq(result.length(), 2)
+  for i = 0; i < result.length(); i = i + 1 {
+    @test.assert_eq(result[i].1 >= 0.5, true)
+  }
+}
