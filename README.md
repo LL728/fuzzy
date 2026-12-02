@@ -1,0 +1,207 @@
+# LL728/fuzzy
+
+MoonBit 的模糊匹配与候选检索库。目标是把常见的「`(a, b) -> 数值`」两两比较，升级为
+「从 10 万条候选里找出最像 query 的 10 条」——后者需要归一化打分、Top-K 候选提取、
+n-gram 索引三层能力，现有 MoonBit 生态只提供第一层之前的算法本体。
+
+- 许可证：Apache-2.0
+- 目标后端：`wasm-gc`（同时通过 `js` 测试）
+- 对标参考：RapidFuzz（Python/C++，MIT），只做对标与对拍，不拷贝其代码
+
+## 当前进度
+
+| 功能 | 状态 |
+|---|---|
+| 1 归一化编辑距离与相似度打分 | 已完成：边界测试 + RapidFuzz 对拍 |
+| 2 Metric 枚举与 8 个算法的统一调度 | 已完成：每算法 ≥3 组用例；Hamming 不等长显式 `None` |
+| 3 Top-K 候选检索 | 未实现 |
+| 4 `extract_one` / `extract_all` 便捷接口 | 未实现 |
+| 5 部分匹配打分（`partial_ratio` / `token_sort_ratio` / `token_set_ratio`） | 未实现 |
+| 6 n-gram 倒排索引加速 | 未实现 |
+| 7 示例与基准（10 万条候选对比暴力法/索引法） | 未实现 |
+
+本轮按开发任务说明的建议「先做功能 1 + 2，跑通测试和 CI 再继续」，因此仓库里只有可验证的
+打分与调度层，没有 Top-K、索引和示例。**API 在功能 3-6 落地前不承诺稳定。**
+
+## 与生态里已有包的边界
+
+| 已有包 | 它做什么 | 本包做什么 |
+|---|---|---|
+| `hiroyannnn/strsim` v0.2.1 | 8 个纯算法 `(a,b)->数值` | 复用算法思路，在其之上加归一化 + 检索层 |
+| `Yoorkin/fuzzy-search` v0.1.1 | 线性子序列匹配，无打分 | 打分排序 + 索引加速，是不同问题 |
+| `moonbit-community/fuzzy_match` v0.2.6 | 模糊字符串匹配 | 候选集提取 + Top-K（后续功能） |
+| `albertoforni/symspell` v0.4.2 | 拼写纠错（删除索引） | 通用检索接口，场景不同、可互操作 |
+
+本包的增量在「归一化打分层 + process 层（Top-K）+ n-gram 索引层」，这三层生态里都不存在。
+功能 1、2 落在归一化打分层，算法本体与 strsim 同类但**独立实现**（不引入依赖）。
+
+## 安装
+
+尚未发布到 mooncakes.io，因此 `moon add LL728/fuzzy` 现在不可用（`import` 只接受带版本的
+注册表依赖）。两条本地接入路径：
+
+1. **直接在本仓库开发/验证**：`git clone` 后在本目录跑 `moon test`。
+2. **作为依赖接入其他工程**：用本地工作区（workspace）把本包挂成成员，已实跑验证：
+
+   ```bash
+   # 在消费方工程根目录（若已有 moon.mod）
+   moon work init                              # 生成 moon.work
+   moon work use D:\path\to\fuzzy              # 把本包加入 members
+   ```
+
+   `moon.work` 里需要同时包含 `.` 和本包路径，否则工具链会提示
+   「that module is not listed as a workspace member」：
+
+   ```toml
+   members = [
+     ".",
+     "D:\\path\\to\\fuzzy",
+   ]
+   ```
+
+   然后消费方 `moon.mod` 用版本化的 import（版本号要与 `fuzzy/moon.mod` 的 `version` 一致）：
+
+   ```toml
+   import {
+     "LL728/fuzzy@0.1.0",
+   }
+   ```
+
+   用到它的包在 `moon.pkg` 里声明（import 只能写在 `moon.pkg`，不能写在 `.mbt` 里）：
+
+   ```toml
+   import {
+     "LL728/fuzzy" @fuzzy,
+   }
+   ```
+
+## 快速开始
+
+下面是 `cmd/main` 的完整可运行代码（已在消费方工程里 `moon run cmd/main --target js` 实跑，
+注释里的值是实际打印结果）：
+
+```moonbit
+///|
+fn main {
+  // 功能 1：Levenshtein 归一化相似度，范围 [0.0, 1.0]
+  println(@fuzzy.levenshtein_normalized_similarity("kitten", "sitting")) // 0.5714285714285714
+  println(@fuzzy.levenshtein_normalized_similarity("abc", "abc")) // 1（Double 1.0 的打印形式）
+  println(@fuzzy.levenshtein_normalized_similarity("", "abc")) // 0
+
+  // 功能 2：按算法名分派，distance 返回原始距离
+  println(@fuzzy.distance("kitten", "sitting", @fuzzy.Metric::Levenshtein)) // 3
+  println(@fuzzy.distance("CA", "ABC", @fuzzy.Metric::DamerauLevenshtein)) // 2（完整 DL）
+  println(@fuzzy.distance("CA", "ABC", @fuzzy.Metric::OSA)) // 3（受限 DL，不支持多步对换）
+  println(
+    @fuzzy.normalized_similarity("MARTHA", "MARHTA", @fuzzy.Metric::JaroWinkler),
+  ) // 0.9611111111111111
+
+  // Hamming 只在等长时有定义，不等长返回 None
+  match @fuzzy.hamming_distance("abc", "ab") {
+    Some(d) => println("Hamming 距离=\{d}")
+    None => println("长度不等，Hamming 无定义")
+  }
+}
+```
+
+## API
+
+打分层（功能 1）：
+
+| 函数 | 说明 |
+|---|---|
+| `code_point_len(a)` | 码点长度。所有长度相关计算都用它，不用 `String::length()` |
+| `levenshtein_distance(a, b) -> Int` | Levenshtein 编辑距离（替换代价 1），`O(nm)` 时间、`O(m)` 空间 |
+| `normalize_distance(distance, max_length) -> Double` | `1.0 - distance / max_length`，夹到 `[0,1]`；`max_length == 0` 返回 `1.0` |
+| `levenshtein_normalized_similarity(a, b) -> Double` | 功能 1 的主入口 |
+
+调度层（功能 2）：
+
+| 接口 | 说明 |
+|---|---|
+| `Metric::{Levenshtein, DamerauLevenshtein, OSA, Hamming, Jaro, JaroWinkler, LCSseq, Indel}` | 8 个算法 |
+| `Metric::distance(self, a, b) -> Double` | 原始距离；Hamming 不等长时中止并给出具名错误信息 |
+| `Metric::distance_opt(self, a, b) -> Double?` | 同上，但 Hamming 不等长返回 `None` |
+| `Metric::normalized_similarity(self, a, b) -> Double` | 归一化相似度 |
+| `Metric::normalized_similarity_opt(self, a, b) -> Double?` | 同上，可恢复版本 |
+| `Metric::name(self) -> String` | 算法名，便于日志与 CLI |
+| `distance(a, b, metric)` / `normalized_similarity(a, b, metric)` | 自由函数形式的同一入口 |
+| `Metric::Jaro` / `Metric::JaroWinkler` 的 `distance` | 定义为 `1 - 相似度`，与 RapidFuzz 一致 |
+
+单个算法也可直接调用：`hamming_distance`、`osa_distance`、
+`damerau_levenshtein_distance`、`jaro_similarity`、`jaro_winkler_similarity`、
+`lcs_length`、`lcsseq_distance`、`indel_distance`。
+
+### 归一化分母
+
+| 算法 | `distance` 定义 | 归一化分母 |
+|---|---|---|
+| Levenshtein / DamerauLevenshtein / OSA / LCSseq | 见各自文档 | `max(len(a), len(b))` |
+| Hamming | 逐位不同的个数 | `len(a)`（要求等长） |
+| Indel | `len(a) + len(b) - 2*LCS` | `len(a) + len(b)` |
+| Jaro / JaroWinkler | `1 - 相似度` | 自带归一化，不再二次换算 |
+
+距离可能超过分母（例如 DamerauLevenshtein 的多步对换），`normalize_distance` 会把结果夹到
+`[0.0, 1.0]`，不会出现负分。
+
+## 边界与约定
+
+1. **长度一律按码点**：`String::to_array().length()`。emoji 与增补平面字符各算 1，
+   中文不会因为编码差异被多算。不用字节索引切 UTF-8。
+2. **两边都空**：`levenshtein_normalized_similarity("", "") == 1.0`，各算法的 `normalized_similarity`
+   同样返回 `1.0`。
+3. **一边空、一边非空**：返回 `0.0`（Hamming 除外，返回 `None`）。
+4. **Hamming 不等长**：`hamming_distance` 返回 `None`；`Metric::Hamming.distance` 中止并报
+   `fuzzy: Hamming distance is undefined for strings of different code point lengths (...)`。
+   本包**不**采用 RapidFuzz 3.x 的 `pad=True` 默认语义（补长到等长再比较），因为补位会把
+   「长度不同」折算成一个数值，调用方无法区分。需要那种行为请显式改用 Levenshtein。
+5. **Jaro-Winkler boost 阈值**：仅当 `jaro > 0.7` 时加成，前缀最多计 4 个码点，系数 0.1，
+   与 RapidFuzz 的 `JaroWinkler.similarity` 一致（`abcdefgh` vs `abcdwxyz` 不加成）。
+6. 打分层不做大小写折叠、不做 Unicode 规范化；需要时由调用方先归一化输入。
+
+## 复杂度
+
+| 算法 | 时间 | 空间 |
+|---|---|---|
+| Levenshtein | `O(nm)` | `O(m)` |
+| OSA | `O(nm)` | `O(nm)` |
+| DamerauLevenshtein（完整） | `O(nm)` | `O(nm)` |
+| LCSseq / Indel | `O(nm)` | `O(m)` |
+| Jaro / JaroWinkler | `O(nm)` 最坏（匹配窗口扫描） | `O(n+m)` |
+| Hamming | `O(n)` | `O(n+m)`（码点数组） |
+
+## 正确性验证
+
+三道门禁（CI 跑同样的命令）：
+
+```bash
+moon fmt --check
+moon check --target wasm-gc --deny-warn
+moon test --target wasm-gc
+```
+
+> 任务说明里写的是 `moon fmt --check --target wasm-gc`，但当前工具链（`moon 0.1.20261104`）
+> 的 `fmt` 子命令不接受 `--target`，会报 `unexpected argument`。因此这里用 `moon fmt --check`。
+
+对拍 RapidFuzz：
+
+- 夹具在 `rapidfuzz_vectors_wbtest.mbt`，共 29 组用例 × 8 个算法，断言 `|diff| <= 1e-9`；
+- 夹具由 `tools/rapidfuzz_reference.py` 生成（`pip install rapidfuzz` 后
+  `python tools/rapidfuzz_reference.py`），参考版本 RapidFuzz 3.14.7；
+- 开发期另用 240 组随机用例（含中文与 emoji）在本地跑同一套对拍，全部通过；这 240 组未提交进
+  仓库，脚本可用同一生成器复现。
+
+当前 `moon test --target wasm-gc` 与 `--target js` 均为 31 个用例全绿。
+
+## 已知限制
+
+- **码点粒度，不是字素簇**：`e` + 组合重音（两个码点）与 `é`（一个码点）视为不同长度。
+  需要字素簇语义时请在调用前自行规范化。
+- **没有 Top-K / 索引**：功能 3-6 未落地，暂时只能两两调用打分函数。
+- **DamerauLevenshtein 是全矩阵实现**：长串（数千码点）会分配 `O(nm)` 内存，
+  对超长文本请先用 Levenshtein 或分段。
+- 未发布到 mooncakes.io，无法 `moon add`。
+
+## 许可证
+
+Apache-2.0，见 `LICENSE`。

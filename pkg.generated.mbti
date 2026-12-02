@@ -4,15 +4,50 @@ package "LL728/fuzzy"
 // Values
 pub fn code_point_len(String) -> Int32
 
+pub fn damerau_levenshtein_distance(String, String) -> Int32
+
+pub fn distance(String, String, Metric) -> Double
+
+pub fn hamming_distance(String, String) -> Int32?
+
+pub fn indel_distance(String, String) -> Int32
+
+pub fn jaro_similarity(String, String) -> Double
+
+pub fn jaro_winkler_similarity(String, String) -> Double
+
+pub fn lcs_length(String, String) -> Int32
+
+pub fn lcsseq_distance(String, String) -> Int32
+
 pub fn levenshtein_distance(String, String) -> Int32
 
 pub fn levenshtein_normalized_similarity(String, String) -> Double
 
 pub fn normalize_distance(Int32, Int32) -> Double
 
+pub fn normalized_similarity(String, String, Metric) -> Double
+
+pub fn osa_distance(String, String) -> Int32
+
 // Errors
 
 // Types and methods
+pub(all) enum Metric {
+  Levenshtein
+  DamerauLevenshtein
+  OSA
+  Hamming
+  Jaro
+  JaroWinkler
+  LCSseq
+  Indel
+}
+pub fn Metric::distance(Self, String, String) -> Double
+pub fn Metric::distance_opt(Self, String, String) -> Double?
+pub fn Metric::name(Self) -> String
+pub fn Metric::normalized_similarity(Self, String, String) -> Double
+pub fn Metric::normalized_similarity_opt(Self, String, String) -> Double?
 
 // Type aliases
 
