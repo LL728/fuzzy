@@ -1,0 +1,19 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "LL728/fuzzy"
+
+// Values
+pub fn code_point_len(String) -> Int32
+
+pub fn levenshtein_distance(String, String) -> Int32
+
+pub fn levenshtein_normalized_similarity(String, String) -> Double
+
+pub fn normalize_distance(Int32, Int32) -> Double
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits
