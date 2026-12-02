@@ -48,6 +48,7 @@ pub fn[A] top_k(Array[A], String, Int32, Double, Metric, (A) -> String) -> Array
 pub(all) struct Index[A] {
   choices : Array[A]
   keys : Array[String]
+  lens : Array[Int32]
   grams : Map[String, Array[Int32]]
   n : Int32
 }
