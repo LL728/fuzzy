@@ -30,6 +30,8 @@ pub fn normalized_similarity(String, String, Metric) -> Double
 
 pub fn osa_distance(String, String) -> Int32
 
+pub fn[A] top_k(Array[A], String, Int32, Double, Metric, (A) -> String) -> Array[(A, Double)]
+
 // Errors
 
 // Types and methods

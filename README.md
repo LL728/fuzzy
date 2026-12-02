@@ -14,14 +14,15 @@ n-gram 索引三层能力，现有 MoonBit 生态只提供第一层之前的算�
 |---|---|
 | 1 归一化编辑距离与相似度打分 | 已完成：边界测试 + RapidFuzz 对拍 |
 | 2 Metric 枚举与 8 个算法的统一调度 | 已完成：每算法 ≥3 组用例；Hamming 不等长显式 `None` |
-| 3 Top-K 候选检索 | 未实现 |
+| 3 Top-K 候选检索 | 已完成：k 大小最小堆（`O(n log k)`）、cutoff 剪枝、同分按原始下标升序；与全排序结果对拍 |
 | 4 `extract_one` / `extract_all` 便捷接口 | 未实现 |
 | 5 部分匹配打分（`partial_ratio` / `token_sort_ratio` / `token_set_ratio`） | 未实现 |
 | 6 n-gram 倒排索引加速 | 未实现 |
 | 7 示例与基准（10 万条候选对比暴力法/索引法） | 未实现 |
 
-本轮按开发任务说明的建议「先做功能 1 + 2，跑通测试和 CI 再继续」，因此仓库里只有可验证的
-打分与调度层，没有 Top-K、索引和示例。**API 在功能 3-6 落地前不承诺稳定。**
+本轮按开发任务说明的建议「增量开发、一次一个功能」，已落地功能 1、2、3：归一化打分、8 算法调度、
+Top-K 候选检索。仍然没有 `extract_one` / `extract_all`、部分匹配打分、n-gram 索引与示例。
+**API 在功能 4-7 落地前不承诺稳定。**
 
 ## 与生态里已有包的边界
 
@@ -29,11 +30,12 @@ n-gram 索引三层能力，现有 MoonBit 生态只提供第一层之前的算�
 |---|---|---|
 | `hiroyannnn/strsim` v0.2.1 | 8 个纯算法 `(a,b)->数值` | 复用算法思路，在其之上加归一化 + 检索层 |
 | `Yoorkin/fuzzy-search` v0.1.1 | 线性子序列匹配，无打分 | 打分排序 + 索引加速，是不同问题 |
-| `moonbit-community/fuzzy_match` v0.2.6 | 模糊字符串匹配 | 候选集提取 + Top-K（后续功能） |
+| `moonbit-community/fuzzy_match` v0.2.6 | 模糊字符串匹配 | 候选集提取 + Top-K（功能 3 起） |
 | `albertoforni/symspell` v0.4.2 | 拼写纠错（删除索引） | 通用检索接口，场景不同、可互操作 |
 
 本包的增量在「归一化打分层 + process 层（Top-K）+ n-gram 索引层」，这三层生态里都不存在。
-功能 1、2 落在归一化打分层，算法本体与 strsim 同类但**独立实现**（不引入依赖）。
+功能 1、2 落在归一化打分层，功能 3 落在 process 层；算法本体与 strsim 同类但**独立实现**
+（不引入依赖）。
 
 ## 安装
 
@@ -78,7 +80,7 @@ n-gram 索引三层能力，现有 MoonBit 生态只提供第一层之前的算�
 ## 快速开始
 
 下面是 `cmd/main` 的完整可运行代码（已在消费方工程里 `moon run cmd/main --target js` 实跑，
-注释里的值是实际打印结果）：
+行尾注释与后面的输出块都是实际打印结果）：
 
 ```moonbit
 ///|
@@ -101,7 +103,39 @@ fn main {
     Some(d) => println("Hamming 距离=\{d}")
     None => println("长度不等，Hamming 无定义")
   }
+
+  // 功能 3：从候选里取前 k 条（分数降序，同分按原始下标升序）
+  let choices : Array[String] = ["moonshot", "moon", "month", "mars", "mood"]
+  let top = @fuzzy.top_k(
+    choices,
+    "moon",
+    3,
+    0.5,
+    @fuzzy.Metric::Levenshtein,
+    fn(s) { s },
+  )
+  println("Top-3:")
+  for item in top {
+    println("  \{item.0} => \{item.1}")
+  }
 }
+```
+
+`moon run cmd/main --target js` 的实际输出（`month` 与 `moon` 的距离是 3，分数 0.4，被 cutoff 0.5 挡掉）：
+
+```text
+0.5714285714285714
+1
+0
+3
+2
+3
+0.9611111111111111
+长度不等，Hamming 无定义
+Top-3:
+  moon => 1
+  mood => 0.75
+  moonshot => 0.5
 ```
 
 ## API
@@ -132,6 +166,23 @@ fn main {
 `damerau_levenshtein_distance`、`jaro_similarity`、`jaro_winkler_similarity`、
 `lcs_length`、`lcsseq_distance`、`indel_distance`。
 
+### 检索层（功能 3）
+
+| 函数 | 说明 |
+|---|---|
+| `top_k(choices, query, k, score_cutoff, metric, key) -> Array[(A, Double)]` | 从候选集里取分数最高的前 `k` 条。`key : (A) -> String` 指定候选上参与比较的文本 |
+
+语义（都有测试覆盖）：
+
+- 输出顺序：**分数降序**；分数相同时按候选的**原始下标升序**。
+- `k <= 0` 或候选集为空 → 返回空数组；`k` 大于候选数 → 返回全部（仍按上述顺序）。
+- 保留条件是 `score >= score_cutoff`，即**等于** cutoff 的候选不会被丢掉。
+- 打分复用 `Metric::normalized_similarity_opt`，返回 `None` 的候选（目前只有 Hamming 遇不等长）
+  **跳过该候选继续检索**，不会中止整批。
+- 实现是容量为 `k` 的**最小堆**，只有比堆顶更优的候选才进入堆并下沉，不做全表排序；
+  最终只对堆内这 `k` 条排序，因此比较成本是 `O(n log k)` 而不是 `O(n log n)`。
+- 若出现 NaN 分数，堆序不可传递，结果无定义（正常输入不会产生 NaN：所有算法都在 `[0,1]` 内）。
+
 ### 归一化分母
 
 | 算法 | `distance` 定义 | 归一化分母 |
@@ -158,6 +209,8 @@ fn main {
 5. **Jaro-Winkler boost 阈值**：仅当 `jaro > 0.7` 时加成，前缀最多计 4 个码点，系数 0.1，
    与 RapidFuzz 的 `JaroWinkler.similarity` 一致（`abcdefgh` vs `abcdwxyz` 不加成）。
 6. 打分层不做大小写折叠、不做 Unicode 规范化；需要时由调用方先归一化输入。
+7. **Top-K 的取舍边界**（`top_k`）：`k <= 0` 与空候选集都返回 `[]`；`score_cutoff` 是闭区间的下界
+   （`>=` 保留）；同分严格按候选原始下标升序，不依赖堆内顺序的稳定性；`None` 候选静默跳过。
 
 ## 复杂度
 
@@ -169,6 +222,7 @@ fn main {
 | LCSseq / Indel | `O(nm)` | `O(m)` |
 | Jaro / JaroWinkler | `O(nm)` 最坏（匹配窗口扫描） | `O(n+m)` |
 | Hamming | `O(n)` | `O(n+m)`（码点数组） |
+| `top_k`（功能 3） | `O(n log k)` 次堆比较 + 每个候选一次打分 | `O(k)`（堆）+ 单个候选的码点数组 |
 
 ## 正确性验证
 
@@ -191,13 +245,19 @@ moon test --target wasm-gc
 - 开发期另用 240 组随机用例（含中文与 emoji）在本地跑同一套对拍，全部通过；这 240 组未提交进
   仓库，脚本可用同一生成器复现。
 
-当前 `moon test --target wasm-gc` 与 `--target js` 均为 31 个用例全绿。
+Top-K 的验证方式（功能 3）：把同样一批候选用**全排序**独立实现一遍（`topk_wbtest.mbt` 里的
+`brute_force_top_k`），在 7 种 metric × `k ∈ {1,3,5,100}` × `cutoff ∈ {0, 0.5, 1}` 共 84 种组合上
+逐条比对候选与分数（容差 `1e-9`），另加 k=0、k 大于候选数、cutoff=1、同分下标升序、
+Hamming 不等长跳过、`key` 取字段等用例。
+
+当前 `moon test --target wasm-gc` 与 `--target js` 均为 44 个用例全绿。
 
 ## 已知限制
 
 - **码点粒度，不是字素簇**：`e` + 组合重音（两个码点）与 `é`（一个码点）视为不同长度。
   需要字素簇语义时请在调用前自行规范化。
-- **没有 Top-K / 索引 / 示例**：功能 3-7 未落地，暂时只能两两调用打分函数。
+- **没有索引 / 示例**：功能 4-7（`extract_one` / `extract_all`、部分匹配打分、n-gram 索引、基准示例）
+  未落地。现有检索接口是 `top_k`，对候选集做线性扫描 + 堆，`10 万条 × 8 算法` 量级下没有索引加速。
 - **DamerauLevenshtein 是全矩阵实现**：长串（数千码点）会分配 `O(nm)` 内存，
   对超长文本请先用 Levenshtein 或分段。
 - 未发布到 mooncakes.io，无法 `moon add`。
