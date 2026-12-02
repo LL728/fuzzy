@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [master]
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -46,6 +46,10 @@ jobs:
 
       - name: 测试（js）
         run: moon test --target js
+
+      # 本机（Windows）缺 MSVC，跑不了 native；ubuntu-latest 自带 gcc，在这里补上
+      - name: 测试（native）
+        run: moon test --target native
 
       # .mbti 是公开接口，落后于源码说明有人改了 API 却没跑 moon info
       - name: 接口文件是否最新
