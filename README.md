@@ -389,7 +389,7 @@ Top-K 的验证方式（功能 3）：把同样一批候选用**全排序**独�
 逐条比对候选与分数（容差 `1e-9`），另加 k=0、k 大于候选数、cutoff=1、同分下标升序、
 Hamming 不等长跳过、`key` 取字段等用例。
 
-当前 `moon test --target wasm-gc` 与 `--target js` 均为 78 个用例全绿。
+当前 `moon test --target wasm-gc` 与 `--target js` 均为 80 个用例全绿。
 
 部分匹配的对拍夹具在 `fuzz_vectors_wbtest.mbt`（同样由 `tools/rapidfuzz_reference.py` 生成，
 47 组用例）：`token_sort_ratio` / `token_set_ratio` 与 RapidFuzz 逐值比对；
