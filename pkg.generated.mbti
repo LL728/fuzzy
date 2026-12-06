@@ -24,6 +24,10 @@ pub fn[A] extract_one(Array[A], String, Metric, (A) -> String) -> (A, Double)?
 
 pub fn[A] extract_one_with(Array[A], String, Metric, (A) -> String, (String) -> String) -> (A, Double)?
 
+pub fn[A] group_records(Array[A], Double, (A, A) -> Double) -> Array[Array[A]]
+
+pub fn[A] group_records_blocked(Array[A], Array[(A) -> String], Int32, Double, (A, A) -> Double) -> Array[Array[A]]
+
 pub fn hamming_distance(String, String) -> Int32?
 
 pub fn indel_distance(String, String) -> Int32
@@ -39,6 +43,8 @@ pub fn lcsseq_distance(String, String) -> Int32
 pub fn levenshtein_distance(String, String) -> Int32
 
 pub fn levenshtein_normalized_similarity(String, String) -> Double
+
+pub fn[A] match_records(A, A, Array[(A) -> String], Metric, Array[Double]) -> Double
 
 pub fn normalize_distance(Int32, Int32) -> Double
 
@@ -69,6 +75,8 @@ pub fn prefix_normalized_similarity(String, String) -> Double
 pub fn qratio(String, String) -> Double
 
 pub fn qratio_with(String, String, (String) -> String) -> Double
+
+pub fn[A] record_pairs(Array[A], Array[(A) -> String], Int32) -> Array[(Int32, Int32)]
 
 pub fn token_ratio(String, String) -> Double
 

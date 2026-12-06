@@ -328,6 +328,68 @@ def render_fuzz(cases: list[tuple[str, str]]) -> str:
     return "\n".join(lines)
 
 
+RECORDS_CASES = [
+    ("abc", "xyz", "abc", "xyz"),
+    ("abc", "xyz", "abd", "xyz"),
+    ("abc", "xyz", "abc", "xyw"),
+    ("kitten", "beijing", "sitting", "beijing"),
+    ("fuzzy was a bear", "nanning", "bear was fuzzy", "nanjing"),
+    ("你好世界", "南宁", "你好", "南宁"),
+    ("", "xyz", "abc", "xyz"),
+    ("abc", "", "abc", "xyz"),
+    ("", "", "abc", "xyz"),
+    ("a", "b", "c", "d"),
+    ("alice", "new york", "alise", "new york city"),
+    ("bob", "paris", "robert", "paris"),
+]
+
+RECORDS_WEIGHTS = [3.0, 1.0]
+
+
+def records_score(case: tuple[str, str, str, str], weights: list[float]) -> float:
+    name_a, city_a, name_b, city_b = case
+    total = sum(weights)
+    score = 0.0
+    for left, right, weight in (
+        (name_a, name_b, weights[0]),
+        (city_a, city_b, weights[1]),
+    ):
+        # 字段缺失按 0 计，但权重仍留在分母里（与本包 match_records 的语义一致）
+        if not left or not right:
+            continue
+        score += weight * float(fuzz.ratio(left, right)) / 100
+    return score / total
+
+
+def render_records(cases: list[tuple[str, str, str, str]]) -> str:
+    lines: list[str] = []
+    lines.append("// 自动生成，勿手改。生成命令：python tools/rapidfuzz_reference.py")
+    lines.append(f"// 参考实现：RapidFuzz {REFERENCE_VERSION}；容差 1e-9。")
+    lines.append("")
+    lines.append("///|")
+    lines.append("/// `match_records` 对拍用例：(name_a, city_a, name_b, city_b)。")
+    lines.append("let records_cases : Array[(String, String, String, String)] = [")
+    for name_a, city_a, name_b, city_b in cases:
+        lines.append(
+            f"  ({moon_string(name_a)}, {moon_string(city_a)}, "
+            f"{moon_string(name_b)}, {moon_string(city_b)}),"
+        )
+    lines.append("]")
+    lines.append("")
+    for label, weights in (
+        ("records_ref_w31", [3.0, 1.0]),
+        ("records_ref_w11", [1.0, 1.0]),
+    ):
+        lines.append("///|")
+        lines.append(f"/// 权重 {weights} 下按字段加权求和的参考值（`fuzz.ratio` 分字段后加权）。")
+        lines.append(f"let {label} : Array[Double] = [")
+        for case in cases:
+            lines.append(f"  {moon_double(records_score(case, weights))},")
+        lines.append("]")
+        lines.append("")
+    return "\n".join(lines)
+
+
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     root = Path(__file__).resolve().parent.parent
@@ -340,6 +402,10 @@ def main() -> None:
     fuzz_cases = FUZZ_CURATED + fuzz_random_cases(count=24, seed=20261203)
     fuzz_target.write_text(render_fuzz(fuzz_cases), encoding="utf-8")
     print(f"wrote {fuzz_target} with {len(fuzz_cases)} cases (RapidFuzz {REFERENCE_VERSION})")
+
+    records_target = root / "records_vectors_wbtest.mbt"
+    records_target.write_text(render_records(RECORDS_CASES), encoding="utf-8")
+    print(f"wrote {records_target} with {len(RECORDS_CASES)} cases (RapidFuzz {REFERENCE_VERSION})")
 
 
 if __name__ == "__main__":
