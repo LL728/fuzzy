@@ -34,3 +34,58 @@ pub fn[A] extract_all(
 ) -> Array[(A, Double)] {
   top_k(choices, query, choices.length(), score_cutoff, metric, key)
 }
+
+///|
+/// `top_k` 的预处理版本：`query` 与每个候选的 `key` 都先过一遍 `processor`，
+/// 其余语义（堆、同分按下标升序、`score_cutoff` 闭区间）与 [`top_k`] 完全相同。
+pub fn[A] top_k_with(
+  choices : Array[A],
+  query : String,
+  k : Int32,
+  score_cutoff : Double,
+  metric : Metric,
+  key : (A) -> String,
+  processor : (String) -> String,
+) -> Array[(A, Double)] {
+  top_k(choices, processor(query), k, score_cutoff, metric, fn(c) {
+    processor(key(c))
+  })
+}
+
+///|
+/// `extract_one` 的预处理版本，等价于 `top_k_with(..., k = 1, ...)` 取首元素。
+pub fn[A] extract_one_with(
+  choices : Array[A],
+  query : String,
+  metric : Metric,
+  key : (A) -> String,
+  processor : (String) -> String,
+) -> (A, Double)? {
+  let top = top_k_with(choices, query, 1, 0.0, metric, key, processor)
+  if top.length() == 0 {
+    None
+  } else {
+    Some(top[0])
+  }
+}
+
+///|
+/// `extract_all` 的预处理版本，等价于不限条数的 `top_k_with`。
+pub fn[A] extract_all_with(
+  choices : Array[A],
+  query : String,
+  score_cutoff : Double,
+  metric : Metric,
+  key : (A) -> String,
+  processor : (String) -> String,
+) -> Array[(A, Double)] {
+  top_k_with(
+    choices,
+    query,
+    choices.length(),
+    score_cutoff,
+    metric,
+    key,
+    processor,
+  )
+}
