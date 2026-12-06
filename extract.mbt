@@ -145,6 +145,13 @@ fn[A] ExtractIterState::pull(self : ExtractIterState[A]) -> (A, Double)? {
 /// - 不做「堆顶低于 `score_cutoff` 就提前结束」的剪枝：候选未按分数排序，
 ///   堆顶低于阈值**不能**推出后续候选都低于阈值，那个判据在数学上不成立
 ///   （`AGENTS.md` 与本函数的 docstring 均记录这一点）
+
+///|
+/// 说明：`Iter::new` 在新版 moonbitlang/core 中已标记为弃用（`#alias(new, deprecated=...)`），
+/// 新写法是 `Iter(f, size_hint=...)`。但本包需同时兼容旧工具链（无 `Iter::Iter` 构造函数），
+/// 故保留 `Iter::new` 并用 `#warnings("-deprecated")` 局部抑制该告警——与上游 core 自己的
+/// 迁移测试 `builtin/iterator_constructor_test.mbt` 用法一致。
+#warnings("-deprecated")
 pub fn[A] extract_iter(
   choices : Array[A],
   query : String,
