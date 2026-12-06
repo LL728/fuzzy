@@ -12,6 +12,8 @@ pub fn[A] extract_all(Array[A], String, Double, Metric, (A) -> String) -> Array[
 
 pub fn[A] extract_all_with(Array[A], String, Double, Metric, (A) -> String, (String) -> String) -> Array[(A, Double)]
 
+pub fn[A] extract_iter(Array[A], String, Int32, Double, Metric, (A) -> String) -> Iter[(A, Double)]
+
 pub fn[A] extract_one(Array[A], String, Metric, (A) -> String) -> (A, Double)?
 
 pub fn[A] extract_one_with(Array[A], String, Metric, (A) -> String, (String) -> String) -> (A, Double)?
