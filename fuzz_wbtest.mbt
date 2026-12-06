@@ -138,6 +138,39 @@ test "token_set_ratio：无交集时为 0 或按差集打分，双空边界" {
 }
 
 ///|
+test "token_ratio：与 RapidFuzz 逐值一致" {
+  for i = 0; i < fuzz_cases.length(); i = i + 1 {
+    let (a, b) = fuzz_cases[i]
+    assert_close(
+      token_ratio(a, b),
+      fuzz_token_ratio_ref[i],
+      "token_ratio 第 \{i} 组",
+    )
+  }
+}
+
+///|
+test "token_ratio：等于 token_sort_ratio 与 token_set_ratio 的较大者" {
+  let pairs : Array[(String, String)] = [
+    ("fuzzy was a bear", "wuzzy fuzzy was a bear"),
+    ("ab cd", "abc de"),
+    ("", ""),
+    ("a b c", "c b a"),
+    ("你好 世界", "世界 你好"),
+  ]
+  for i = 0; i < pairs.length(); i = i + 1 {
+    let (a, b) = pairs[i]
+    let sort = token_sort_ratio(a, b)
+    let set = token_set_ratio(a, b)
+    @test.assert_eq(
+      token_ratio(a, b) == (if sort > set { sort } else { set }),
+      true,
+      msg="第 \{i} 组",
+    )
+  }
+}
+
+///|
 test "切词：Unicode 空白与重复空白都会被正确处理" {
   // 全角空格 U+3000 也是空白，与 Python str.split() 一致
   @test.assert_eq(token_sort_ratio("a\u{3000}b", "b a"), 1.0)

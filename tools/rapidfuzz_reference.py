@@ -256,6 +256,14 @@ def render_fuzz(cases: list[tuple[str, str]]) -> str:
         lines.append(f"  {moon_double(float(fuzz.token_set_ratio(a, b)) / 100)},")
     lines.append("]")
     lines.append("")
+
+    lines.append("///|")
+    lines.append("/// `RapidFuzz fuzz.token_ratio` 的值（0..1）。")
+    lines.append("let fuzz_token_ratio_ref : Array[Double] = [")
+    for a, b in cases:
+        lines.append(f"  {moon_double(float(fuzz.token_ratio(a, b)) / 100)},")
+    lines.append("]")
+    lines.append("")
     return "\n".join(lines)
 
 

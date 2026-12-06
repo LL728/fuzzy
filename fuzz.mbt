@@ -164,6 +164,22 @@ pub fn token_sort_ratio(a : String, b : String) -> Double {
 }
 
 ///|
+/// 词级组合：取 `token_sort_ratio` 与 `token_set_ratio` 的较大者。
+///
+/// 与 `RapidFuzz fuzz.token_ratio` 同义（它本身也只是这两个函数的 `max`，
+/// 见 `fuzz_py.py:509`），差别仅在于本包不复用 `score_cutoff` 剪枝，因此
+/// 在夹具上逐值一致（见 `fuzz_wbtest.mbt`）。
+pub fn token_ratio(a : String, b : String) -> Double {
+  let sorted = token_sort_ratio(a, b)
+  let set = token_set_ratio(a, b)
+  if sorted > set {
+    sorted
+  } else {
+    set
+  }
+}
+
+///|
 /// 词集合相似度：取交集、差集组合后分别算 Indel 归一化相似度，取最大值。
 ///
 /// 口径与 `RapidFuzz fuzz.token_set_ratio` 一致：

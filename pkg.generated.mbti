@@ -36,6 +36,8 @@ pub fn osa_distance(String, String) -> Int32
 
 pub fn partial_ratio(String, String) -> Double
 
+pub fn token_ratio(String, String) -> Double
+
 pub fn token_set_ratio(String, String) -> Double
 
 pub fn token_sort_ratio(String, String) -> Double
