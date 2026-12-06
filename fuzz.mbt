@@ -98,6 +98,56 @@ fn has_token(tokens : Array[String], target : String) -> Bool {
 }
 
 ///|
+/// 内部工具：在 `long` 上滑动窗口，返回得分最高的窗口 `(start, end, score)`。
+///
+/// 窗口集合与 [`partial_ratio`] 完全相同：长度恰为 `n = len(short)` 的全部窗口，
+/// 外加 `long` 两端长度 `1..n-1` 的截断窗口。下标是**码点下标**，区间左闭右开，
+/// 可直接用于 `String::from_array(long.to_array()[start:end])`。
+///
+/// 并列时取起点更小者（起点相同取更短者以外的先到者），保证同一输入必得同一区间。
+fn partial_scan(short : String, long : String) -> (Int32, Int32, Double) {
+  let long_chars = long.to_array()
+  let n = code_point_len(short)
+  let m = long_chars.length()
+  let mut best = 0.0
+  let mut best_start = 0
+  let mut best_end = n
+  for i = 0; i <= m - n; i = i + 1 {
+    let score = Metric::Indel.normalized_similarity(
+      short,
+      String::from_array(long_chars[i:i + n]),
+    )
+    if score > best || (score == best && i < best_start) {
+      best = score
+      best_start = i
+      best_end = i + n
+    }
+  }
+  for len_ = 1; len_ < n; len_ = len_ + 1 {
+    let head_score = Metric::Indel.normalized_similarity(
+      short,
+      String::from_array(long_chars[0:len_]),
+    )
+    if head_score > best || (head_score == best && best_start > 0) {
+      best = head_score
+      best_start = 0
+      best_end = len_
+    }
+    let tail_start = m - len_
+    let tail_score = Metric::Indel.normalized_similarity(
+      short,
+      String::from_array(long_chars[tail_start:m]),
+    )
+    if tail_score > best || (tail_score == best && tail_start < best_start) {
+      best = tail_score
+      best_start = tail_start
+      best_end = m
+    }
+  }
+  (best_start, best_end, best)
+}
+
+///|
 /// 部分匹配：以较短串长度为窗口在较长串上滑动，取窗口内 Indel 归一化相似度的最大值。
 ///
 /// 参与比较的窗口是：长串上**长度恰为短串长度**的所有窗口，外加长串两端的截断窗口
@@ -118,38 +168,34 @@ pub fn partial_ratio(a : String, b : String) -> Double {
   }
   let short = if la <= lb { a } else { b }
   let long = if la <= lb { b } else { a }
-  let long_chars = long.to_array()
-  let n = code_point_len(short)
-  let m = long_chars.length()
-  let mut best = 0.0
-  // 长度恰为 n 的窗口，起点 0..m-n
-  for i = 0; i <= m - n; i = i + 1 {
-    let score = Metric::Indel.normalized_similarity(
-      short,
-      String::from_array(long_chars[i:i + n]),
-    )
-    if score > best {
-      best = score
-    }
+  let (_, _, score) = partial_scan(short, long)
+  score
+}
+
+///|
+/// 部分匹配 + 最佳窗口：返回 `(start, end, score)`，区间是**较长的那一侧**上的码点下标
+/// （左闭右开），两侧等长时指向第二个参数 `b`。
+///
+/// - 分数与 [`partial_ratio`] 恒等（同一个 `partial_scan`），因此同样是 RapidFuzz 的**下界**
+/// - 任一侧为空 → `None`：空串没有可返回的窗口，这一点与 `partial_ratio` 的
+///   「双空 `1.0`、单空 `0.0`」边界规则不同，故用 `Option` 区分
+/// - 并列时取起点最小者，结果确定
+///
+/// RapidFuzz `partial_ratio_alignment`（`fuzz_py.py:260`）返回的是 `dest_start` / `dest_end`，
+/// 其对齐模型允许两侧同时截断，因此**区间数值不保证与本包相同**；分数上本包 ≤ 它。
+pub fn partial_ratio_alignment(
+  a : String,
+  b : String,
+) -> (Int32, Int32, Double)? {
+  let la = code_point_len(a)
+  let lb = code_point_len(b)
+  if la == 0 || lb == 0 {
+    return None
   }
-  // 两端的截断窗口，长度 1..n-1
-  for len_ = 1; len_ < n; len_ = len_ + 1 {
-    let head = Metric::Indel.normalized_similarity(
-      short,
-      String::from_array(long_chars[0:len_]),
-    )
-    if head > best {
-      best = head
-    }
-    let tail = Metric::Indel.normalized_similarity(
-      short,
-      String::from_array(long_chars[m - len_:m]),
-    )
-    if tail > best {
-      best = tail
-    }
-  }
-  best
+  let short = if la <= lb { a } else { b }
+  let long = if la <= lb { b } else { a }
+  let (start, end, score) = partial_scan(short, long)
+  Some((start, end, score))
 }
 
 ///|

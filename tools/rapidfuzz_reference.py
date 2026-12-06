@@ -264,6 +264,17 @@ def render_fuzz(cases: list[tuple[str, str]]) -> str:
         lines.append(f"  {moon_double(float(fuzz.token_ratio(a, b)) / 100)},")
     lines.append("]")
     lines.append("")
+
+    lines.append("///|")
+    lines.append("/// `RapidFuzz fuzz.partial_ratio_alignment` 的分数（0..1）。")
+    lines.append("/// 本包的 `partial_ratio_alignment` 是它的下界，只断言 `<=`，不断言相等。")
+    lines.append("let fuzz_partial_alignment_rapidfuzz : Array[Double] = [")
+    for a, b in cases:
+        lines.append(
+            f"  {moon_double(float(fuzz.partial_ratio_alignment(a, b).score) / 100)},"
+        )
+    lines.append("]")
+    lines.append("")
     return "\n".join(lines)
 
 
