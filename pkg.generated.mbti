@@ -93,6 +93,18 @@ pub fn wratio_with(String, String, (String) -> String) -> Double
 // Errors
 
 // Types and methods
+pub struct BKTree[A] {
+  choices : Array[A]
+  keys : Array[String]
+  max_key_len : Int32
+  // private fields
+}
+pub fn[A] BKTree::build(Array[A], (A) -> String) -> Self[A]
+pub fn[A] BKTree::len(Self[A]) -> Int32
+pub fn[A] BKTree::radius_for(Self[A], String, Double) -> Int32
+pub fn[A] BKTree::search(Self[A], String, Int32, Double) -> Array[(A, Double)]
+pub fn[A] BKTree::search_radius(Self[A], String, Int32) -> Array[(A, Double)]
+
 pub enum EditKind {
   Equal
   Replace
@@ -140,6 +152,14 @@ pub struct Opcode {
   dest_start : Int32
   dest_end : Int32
 }
+
+pub struct Trie[A] {
+  choices : Array[A]
+  // private fields
+}
+pub fn[A] Trie::build(Array[A], (A) -> String) -> Self[A]
+pub fn[A] Trie::len(Self[A]) -> Int32
+pub fn[A] Trie::prefix_search(Self[A], String) -> Array[A]
 
 // Type aliases
 
