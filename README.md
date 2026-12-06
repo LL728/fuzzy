@@ -19,10 +19,20 @@ n-gram 索引三层能力，现有 MoonBit 生态只提供第一层之前的算�
 | 5 部分匹配打分（`partial_ratio` / `token_sort_ratio` / `token_set_ratio`） | 已完成：`token_*` 与 RapidFuzz 逐值一致；`partial_ratio` 是 RapidFuzz 的下界 |
 | 6 n-gram 倒排索引加速 | 已完成：倒排表裁剪候选 + 按度量分族的距离下界守卫（只有 Levenshtein 用 q-gram 下界），结果与 `top_k` 逐项一致 |
 | 7 示例与基准（10 万条候选对比暴力法/索引法） | 已完成：`examples/basic`、`examples/cli`、`bench/` 两场景实测 |
+| 8 `WRatio` / `QRatio` | 已完成：`UNBASE_SCALE = 0.95`、`PARTIAL_SCALE = 0.9 / 0.6`、`len_ratio < 1.5` 只取 `ratio` 与 `token_ratio`；15 组短串用例公式完全命中，长串受 `partial_ratio` 下界影响 |
+| 9 `partial_ratio_alignment` | 已完成：与 `partial_ratio` 复用同一窗口集合，分数恒等；窗口用码点下标、左闭右开、指向较长一侧 |
+| 10 `extract_iter` | 已完成：惰性 `Iter`，首次拉取时一次扫描并维护容量 `k` 的堆，输出与 `top_k` 逐项相同 |
+| 11 `cdist` / `pdist` | 已完成：`cdist` 与 `process.cdist(scorer=fuzz.ratio, dtype="float64")` 逐格一致；`pdist` 是「同下标逐位」，不实现 condensed 上三角 |
+| 12 `Prefix` / `Postfix` | 已完成：`max(len) - 公共前缀/后缀长度`，29 组夹具与 `rapidfuzz.distance` 编译版逐值一致 |
+| 13 `Editops` / `Opcodes` | 已完成：回溯优先级「删 > 换 > 插 > 保留」由 407 组随机用例实测定出，93.6% 与 RapidFuzz 逐项相同（多解情形可能不同） |
+| 14 processor 预处理钩子 | 已完成：`*_with` 变体对 query 与候选同时过一遍 `(String) -> String`；不内置默认 processor |
+| 15 记录型匹配与分组 | 已完成：`match_records` 字段加权、`record_pairs` n-gram blocking、`group_records` 并查集；加权口径与 RapidFuzz 分字段打分逐值一致 |
+| 16 BK-tree / Trie | 已完成：`search` 由 cutoff 反推半径、三角不等式剪枝，结果与 `top_k(..., Levenshtein)` 逐项相同；`Trie::prefix_search` 做前缀枚举 |
 
-按开发任务说明建议的「增量开发、一次一个功能」，功能 1-7 全部实现：归一化打分、8 算法调度、
+按开发任务说明建议的「增量开发、一次一个功能」，功能 1-16 全部实现：归一化打分、8 算法调度、
 Top-K 候选检索、`extract_one` / `extract_all` 便捷接口、部分匹配打分、n-gram 倒排索引、
-示例与基准。
+示例与基准，以及第二轮补齐的组合打分（`token_ratio` / `WRatio` / `QRatio`）、对齐、惰性提取、
+成对矩阵、前缀/后缀距离、编辑操作序列、预处理钩子、记录型匹配与 BK-tree / Trie 检索结构。
 `0.1.0` 是首个可用版本，公开 API 以本文档为准；破坏性调整会升版本号并同步改这里。
 
 ## 与生态里已有包的边界
@@ -45,13 +55,19 @@ Top-K 候选检索、`extract_one` / `extract_all` 便捷接口、部分匹配�
 | RapidFuzz 模块 | 它的公开 API | 本包对应 | 覆盖情况 |
 |---|---|---|---|
 | `distance` | Levenshtein / DamerauLevenshtein / OSA / Hamming / Jaro / JaroWinkler / LCSseq / Indel | `levenshtein_distance` / `damerau_levenshtein_distance` / `osa_distance` / `hamming_distance` / `jaro_similarity` / `jaro_winkler_similarity` / `lcsseq_distance` / `indel_distance` | 8 个全覆盖 |
-| `fuzz` | `ratio` / `partial_ratio` / `token_sort_ratio` / `token_set_ratio` | `partial_ratio` / `token_sort_ratio` / `token_set_ratio` | 3 个覆盖；`ratio` 由 `normalized_similarity` 承担（同一口径的归一化相似度） |
-| `process` | `extractOne` / `extract` / `cdist` / `pdist` | `extract_one` / `extract_all` | 2 个覆盖；`cdist` / `pdist` 未实现，理由：本包 API 面向「一条 query 对一批候选」的检索，批量两两矩阵要先定二维返回结构和大规模分配的内存契约，暂不做 |
-| `utils`（不含在本表统计内） | 各种预处理与辅助 | — | 不覆盖：大小写折叠、Unicode 规范化按「调用方先归一化输入」处理 |
+| `distance` | `Prefix` / `Postfix` | `prefix_distance` / `prefix_normalized_similarity` / `postfix_distance` / `postfix_normalized_similarity` | 2 个覆盖（语义按编译版 `Prefix.distance`，见注脚） |
+| `distance` | `Editops` / `Opcodes` | `editops` / `apply_editops` / `opcodes` | 覆盖；不提供 Damerau 对换 op，多解分支可能选取不同的等代价路径 |
+| `fuzz` | `ratio` / `partial_ratio` / `partial_ratio_alignment` / `token_sort_ratio` / `token_set_ratio` / `token_ratio` / `WRatio` / `QRatio` / `partial_token_*` | `partial_ratio` / `partial_ratio_alignment` / `token_sort_ratio` / `token_set_ratio` / `token_ratio` / `wratio` / `qratio` | 7 个覆盖；`ratio` 由 `normalized_similarity` 承担（同一口径）；`partial_token_ratio` 只作 `wratio` 的内部步骤，不单独导出 |
+| `process` | `extractOne` / `extract` / `extract_iter` / `cdist` / `cpdist` / `pdist` | `extract_one` / `extract_all` / `extract_iter` / `cdist` / `pdist` | 5 个覆盖；本包 `pdist` 是「同下标逐位」，对应对方 `cpdist` 的使用场景，不是 condensed 上三角 |
+| `utils`（不含在本表统计内） | `default_process` 等预处理 | `*_with` 系列接受调用方传入的 `(String) -> String` | 不内置默认 processor：大小写折叠、Unicode 规范化由调用方决定 |
 
 差异注脚（不能省略）：**`partial_ratio` 是 RapidFuzz 的下界**——RapidFuzz 用半全局对齐（两侧子串都能截断），
 本包只枚举长串上的全长窗口与两端截断窗口，用 `python tools/partial_ratio_probe.py 426 20261204` 复测（2026-12-02）：426 组里 6 组不一致（1.4%），本包始终不高于它。
-`token_sort_ratio` / `token_set_ratio` 与 RapidFuzz 逐值一致（容差 `1e-9`）。
+`token_sort_ratio` / `token_set_ratio` / `token_ratio` / `QRatio` 与 RapidFuzz 逐值一致（容差 `1e-9`）；
+`WRatio` 与 `partial_ratio_alignment` 因为复用 `partial_ratio`，同样可能是下界。
+**`Prefix` 的两套定义**：`rapidfuzz` 编译版的 `Prefix.distance("abc","abd") == 1`（`max_len - 公共前缀`），
+但纯 Python 文件 `rapidfuzz/distance/Prefix_py.py::distance()` 返回的是公共前缀长度（1），两者相反；
+本包按编译版与 `docs/Usage/distance/Prefix.rst` 实现。
 
 ## 安装
 
@@ -255,6 +271,80 @@ Top-3:
   这样增补平面字符的顺序与 Python 一致）。
 - 三个函数都不做大小写折叠与 Unicode 规范化。
 
+### 组合打分与对齐（功能 8、9）
+
+| 函数 | 说明 |
+|---|---|
+| `token_ratio(a, b)` | `max(token_sort_ratio, token_set_ratio)` |
+| `wratio(a, b)` | RapidFuzz `WRatio` 的权重表：`UNBASE_SCALE = 0.95`、`PARTIAL_SCALE = 0.9`（`len_ratio <= 8`）或 `0.6` |
+| `qratio(a, b)` | 与 `ratio` 同口径，但**双空返回 `0.0`**（RapidFuzz 为兼容 FuzzyWuzzy #110 的行为） |
+| `partial_ratio_alignment(a, b) -> (Int32, Int32, Double)?` | 部分匹配窗口的起止下标（码点、左闭右开、指向较长一侧）与分数 |
+
+`wratio` 的分支与 RapidFuzz `fuzz_py.py:751` 逐行对齐：`len_ratio = max_len / min_len`，
+`len_ratio < 1.5` 时只取 `max(ratio, token_ratio * 0.95)`；否则取
+`max(ratio, partial_ratio * PARTIAL_SCALE, partial_token_ratio * 0.95 * PARTIAL_SCALE)`。
+因为 `partial_ratio` 是 RapidFuzz 的下界，走 partial 分支时 `wratio` 也可能更低（15 组
+`len_ratio < 1.5` 的用例公式完全命中，已写进 `wratio_wbtest.mbt`）。
+
+`partial_ratio_alignment` 与 `partial_ratio` 共用私有 `partial_scan`，**分数与 `partial_ratio` 恒等**，
+只是额外返回窗口下标；并列时取起点最小的窗口。任一侧为空返回 `None`
+（这一点与 `partial_ratio` 的双空 `1.0` / 单边空 `0.0` 不同，是刻意的不对称，已在 docstring 标注）。
+
+### 前缀 / 后缀距离（功能 12）
+
+| 函数 | 说明 |
+|---|---|
+| `prefix_distance(a, b) -> Int32` | `max(len(a), len(b)) - 公共前缀码点数` |
+| `prefix_normalized_similarity(a, b) -> Double` | 公共前缀长度 / `max(len)`，双空 `1.0` |
+| `postfix_distance(a, b) -> Int32` | 同上，按公共**后缀** |
+| `postfix_normalized_similarity(a, b) -> Double` | 同上 |
+
+### 惰性提取与成对矩阵（功能 10、11）
+
+| 函数 | 说明 |
+|---|---|
+| `extract_iter(choices, query, k, score_cutoff, metric, key) -> Iter[(A, Double)]` | `top_k` 的惰性版本，`size_hint = min(k, len)` |
+| `cdist(queries, choices, metric, score_cutoff) -> Array[Array[Double]]` | `cdist[i][j]` 为 `queries[i]` 对 `choices[j]` 的归一化相似度 |
+| `pdist(queries, choices, metric, score_cutoff) -> Array[Double]` | 同下标逐位比较，长度不等时只算前 `min(len)` 对 |
+
+- `extract_iter` 在**首次 `next()` 时**做一次全量扫描，堆内始终只有 `k` 条：扫描量与 `top_k`
+  相同（`O(n)` 次打分），内存 `O(k)`，但不会提前分配结果数组。未消费时不调用 `key`。
+  与 spec 的一处偏差：spec 写的「堆满且堆顶低于 cutoff 就提前结束」判据在候选**未排序**时不成立
+  （后面的候选仍可能优于堆顶），所以不做提前中断。
+- 两者单格口径相同：`score >= score_cutoff` 保留原值，否则记 `0.0`；`Hamming` 遇不等长
+  的格子记 `0.0` 而不中止整批。
+- `cdist` 与 `process.cdist` 的差别：对方默认 scorer 是 `fuzz.ratio`（0..100）并返回 numpy 矩阵，
+  本包返回 `Array[Array[Double]]`（0..1）。对拍时必须给 Python 侧传 `dtype="float64"`，
+  否则 float32 会把 `0.6666666666666666` 记成 `0.666664`，超出 `1e-9`。
+
+### 预处理钩子（功能 14）
+
+| 函数 | 说明 |
+|---|---|
+| `normalized_similarity_with(a, b, metric, process)` | 两侧先过 `process` 再打分 |
+| `partial_ratio_with` / `token_sort_ratio_with` / `token_set_ratio_with` / `token_ratio_with` | 同上 |
+| `wratio_with` / `qratio_with` | 同上 |
+| `top_k_with` / `extract_one_with` / `extract_all_with` | 检索层：候选的 `key` 文本与 query 同时过 `process` |
+
+`process : (String) -> String` 完全由调用方提供（典型实现是 `String::to_lower` 或去标点），
+本包**不**内置 RapidFuzz 的 `default_process`：隐式小写化会让「同一输入在不同调用点得出不同分数」，
+与本包「不做隐式规范化」的约定冲突。钩子只作用一次，`process` 的返回值不再二次处理。
+
+### 编辑操作序列（功能 13）
+
+| 接口 | 说明 |
+|---|---|
+| `editops(a, b) -> Array[Editop]` | 把 `a` 变成 `b` 单步操作序列，`Editop { kind, src_pos, dest_pos }` |
+| `apply_editops(a, b, ops) -> String` | 按 `ops` 施加到 `a`，结果等于 `b` |
+| `opcodes(a, b) -> Array[Opcode]` | 合并相邻同类操作为区间，`Opcode { kind, src_start, src_end, dest_start, dest_end }` |
+| `EditKind::{Equal, Replace, Insert, Delete}` | 操作类型；比较用 `EditKind::same(a, b)`（本工具链 `derive(Eq)` 会触发弃用警告） |
+
+下标都是**码点**下标、左闭右开；`apply_editops` 的 `src_pos` / `dest_pos` 分别对应
+「原串中的位置」与「目标串中的位置」。回溯优先级是「删 > 换 > 插 > 保留」，由
+`tools/explore_editops.py` 在 407 组随机用例上对 24 种偏好实测选出（命中 381 组，93.6%）；
+编辑距离相同的多条路径里，本包可能选到与 RapidFuzz 不同的一条（`opcodes` 的分段也随之不同），
+这是**已知限制**，不是 bug。不提供 Damerau 的「对换」op：一次对换会被拆成「删 + 插」。
+
 ### 索引层（功能 6）
 
 | 接口 | 说明 |
@@ -314,6 +404,48 @@ CLI 用 `wasm-gc` 跑是因为 `moon run --target js` 下 `@env.args()` 只拿�
   上界几乎剪不掉东西，只多了一层判定开销；
 - 建表很贵（`O(N·L)`），所以索引只在**同一候选集被检索多次**时才划算——场景 1、2 单算建表都亏。
 
+## 记录型匹配与分组（功能 15）
+
+| 接口 | 说明 |
+|---|---|
+| `match_records(a, b, fields, metric, weights) -> Double` | 按字段算相似度再加权求和，`fields : Array[(A) -> String]` |
+| `record_pairs(records, fields, n) -> Array[(Int32, Int32)]` | 只输出「在所有字段上共享至少一个 n-gram」的下标对，`i < j`，按 `(i, j)` 升序 |
+| `group_records(records, threshold, compare) -> Array[Array[A]]` | 并查集把 `compare(a, b) >= threshold` 的记录连成组 |
+| `group_records_blocked(records, fields, n, threshold, compare)` | 同上，但只在 `record_pairs` 给出的候选对上做精确比较 |
+
+- **字段用提取器而不是字段名**：spec 原文写 `fields : Array[String]`，但对泛型 `A` 无法按名字取字段，
+  因此改成 `Array[(A) -> String]`（这是与 spec 的唯一必要偏差）。`weights` 与 `fields` 按位对应，
+  比 `fields` 短时缺的部分按 `1.0` 计，传空数组等价于等权；权重先归一化成总和 1，
+  全为 0 或负数时退回等权，返回值恒在 `[0, 1]`。
+- **字段缺失按 0 计但权重留在分母**：某一侧字段是空串时该字段贡献 0 分，总分因此被拉低，
+  不会因为「少了个字段」反而变高。
+- **分组阈值是闭区间**：`compare(a, b) >= threshold` 即连通，与 `top_k` 的 `score_cutoff` 一致；
+  连通具有传递性（A~B、B~C 则三者同组，即使 A 与 C 低于阈值）。输出按「组内最小下标」升序、
+  组内按原始下标升序，保证同样输入同样输出。
+- `group_records_blocked` 是**有损**的：一个 n-gram 都不共享的相似记录会被漏掉（短字段、拼写差异大时
+  更容易发生）；要精确结果就用 `O(n²)` 的 `group_records`。
+- 对拍：`records_vectors_wbtest.mbt` 的 12 组用例，Python 侧用 `fuzz.ratio` 逐字段打分再按
+  `[3, 1]` 与 `[1, 1]` 两组权重加权，与本包 `match_records(..., Metric::Indel, ...)` 逐值一致（`1e-9`）。
+
+## 检索结构（功能 16）
+
+| 接口 | 说明 |
+|---|---|
+| `BKTree::build(choices, key) -> BKTree[A]` | 建 BK-tree，子节点按「与父节点的 Levenshtein 距离」分桶 |
+| `BKTree::search(query, k, score_cutoff) -> Array[(A, Double)]` | 由 cutoff 反推半径后剪枝检索，打分固定用 `Metric::Levenshtein` |
+| `BKTree::search_radius(query, radius) -> Array[(A, Double)]` | 直接给距离半径的查询 |
+| `BKTree::radius_for(query, score_cutoff) -> Int32` | 半径换算规则，便于调试与复现 |
+| `Trie::build(choices, key) -> Trie[A]` / `Trie::prefix_search(prefix) -> Array[A]` | 码点前缀枚举，返回建树顺序的命中候选 |
+
+- 半径公式：`radius = floor((1 - cutoff) * max(len(query), max_key_len)) + 1`。加 1 是为了让
+  「归一化分数恰好等于 cutoff」的候选不被剪掉（距离取整的误差由这一格吸收）。
+- 正确性由对拍保证：同一候选集下 `BKTree::search(q, k, cutoff)` 与
+  `top_k(choices, q, k, cutoff, Metric::Levenshtein, key)` 的结果逐项相同
+  （候选与分数都比，容差 `1e-9`）。
+- **剪枝强弱取决于半径**：`score_cutoff = 0` 时半径退化为候选最大长度，等价于全表扫描；
+  只在小半径（高 cutoff）查询上有收益，不承诺「总是更快」。剪枝依赖三角不等式，因此
+  `search` 固定 `Levenshtein`，要换 metric 请走 `top_k`。
+
 ## 归一化分母
 
 | 算法 | `distance` 定义 | 归一化分母 |
@@ -362,6 +494,14 @@ CLI 用 `wasm-gc` 跑是因为 `moon run --target js` 下 `@env.args()` 只拿�
 | `token_set_ratio` | 3 次 Indel 量级，`O(nm)` | `O(n+m)` |
 | `Index::build` | `O(N·L)`（N 条候选、平均 L 码点） | `O(N·L)`（倒排表 + 缓存文本） |
 | `Index::search` | `O(N)` 次上界判定 + 未被剪掉的候选各一次打分 | `O(k + N)` |
+| `extract_iter`（功能 10） | 首次拉取时 `O(n log k)` 次堆比较，之后每次 `next()` 常数时间 | `O(k)` |
+| `cdist` / `pdist`（功能 11） | `len(Q) × len(C)` 次打分 | 矩阵 `O(len(Q) × len(C))`，`pdist` 为 `O(min)` |
+| `editops` / `opcodes`（功能 13） | `O(nm)`（全矩阵 DP + 回溯） | `O(nm)`（存代价表） |
+| `group_records`（功能 15） | `O(n²)` 次 `compare` | `O(n)` 并查集 + 输出组 |
+| `group_records_blocked` | `O(n·L)` 次 n-gram 统计 + `O(候选对数)` 次 `compare` | `O(候选对数)` |
+| `BKTree::build`（功能 16） | `O(n · 平均深度 · L²)` | `O(n)` 个节点 |
+| `BKTree::search` | 剪枝后访问的节点各一次 Levenshtein，最坏 `O(n)` 次 | `O(深度)` 递归栈 |
+| `Trie::prefix_search` | `O(前缀长度 + 命中数)` | `O(命中数)` |
 
 ## 正确性验证
 
@@ -389,7 +529,16 @@ Top-K 的验证方式（功能 3）：把同样一批候选用**全排序**独�
 逐条比对候选与分数（容差 `1e-9`），另加 k=0、k 大于候选数、cutoff=1、同分下标升序、
 Hamming 不等长跳过、`key` 取字段等用例。
 
-当前 `moon test --target wasm-gc` 与 `--target js` 均为 80 个用例全绿。
+当前 `moon test --target wasm-gc` 与 `--target js` 均为 136 个用例全绿（2026-12-06 实测）。
+
+第二轮新增功能（8-16）的对拍与验证方式：
+
+- `fuzz_vectors_wbtest.mbt` 扩到 47 组，新增 `fuzz_token_ratio_ref`、`fuzz_partial_alignment_rapidfuzz`、
+  `fuzz_wratio_ref`、`fuzz_qratio_ref`、`cdist_indel_ref`（5×7 矩阵）；
+- `rapidfuzz_vectors_wbtest.mbt` 新增 `parity_prefix` / `parity_postfix`（各 29 组）；
+- `records_vectors_wbtest.mbt` 由同一脚本生成的 12 组记录用例，Python 侧逐字段 `fuzz.ratio` 后加权；
+- 所有夹具都由 `python tools/rapidfuzz_reference.py` 生成，容差统一 `1e-9`；
+- 生成后必须跑一次 `moon fmt` 再比 `git diff`：生成器不按仓库格式写文件，否则会看到几百行纯格式 diff。
 
 部分匹配的对拍夹具在 `fuzz_vectors_wbtest.mbt`（同样由 `tools/rapidfuzz_reference.py` 生成，
 47 组用例）：`token_sort_ratio` / `token_set_ratio` 与 RapidFuzz 逐值比对；
@@ -426,6 +575,22 @@ Hamming 不等长跳过、`key` 取字段等用例。
   `token_*` 两个函数与 RapidFuzz 逐值一致。
 - **DamerauLevenshtein 是全矩阵实现**：长串（数千码点）会分配 `O(nm)` 内存，
   对超长文本请先用 Levenshtein 或分段。
+- **`partial_ratio_alignment` 的窗口口径跟着 `partial_ratio` 走**：它只是把同一批窗口里最优的那个
+  的起止下标返回，因此同样是 RapidFuzz 半全局对齐的下界；并列时取起点最小的窗口，
+  RapidFuzz 在这种并列上不保证同一选择。
+- **`editops` 在多解路径上可能与 RapidFuzz 不同**：回溯优先级「删 > 换 > 插 > 保留」是在
+  407 组随机用例上实测命中率最高的规则（381 组，93.6%），其余处理论上等价的其它编辑路径。
+  `opcodes` 的分段与 `dist` 都不受影响（编辑数始终等于 Levenshtein 距离）。
+- **`pdist` 不是 `process.pdist`**：RapidFuzz 的 `pdist` 与 `cpdist` 返回的是 condensed 上三角
+  （两两组合压平成一维），本包按 spec 的「同下标逐位比较」实现，长度不等时只算前 `min(len)` 对。
+  需要两两组合请用 `cdist` 再自行取上三角。
+- **`group_records_blocked` 有损**：候选对只由「共享至少一个 n-gram」产生，短字段或拼写差异大的
+  记录会被漏掉（不会合并成组）；`record_pairs` 的 `n` 越小漏得越少，但候选对越多。
+- **BK-tree 在小半径才快**：`score_cutoff = 0` 时半径等于候选最大长度，剪枝全失效，退化为全扫；
+  且剪枝用三角不等式，`search` 固定 `Levenshtein`，换 metric 请用 `top_k` / `Index::search`。
+- **预处理钩子不内置默认规则**：`*_with` 系列的 `process` 完全由调用方提供，本包不做小写化、
+  不做 Unicode 规范化、不删标点。每个字符串只过一次 `process`（两两比较时两侧各一次；
+  检索层里 query 一次、每个候选的 `key` 各一次），返回值不再二次处理。
 
 ## 许可证
 
