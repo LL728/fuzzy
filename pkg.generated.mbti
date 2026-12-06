@@ -4,6 +4,8 @@ package "LL728/fuzzy"
 // Values
 pub fn apply_editops(String, String, Array[Editop]) -> String
 
+pub fn cdist(Array[String], Array[String], Metric, Double) -> Array[Array[Double]]
+
 pub fn code_point_len(String) -> Int32
 
 pub fn damerau_levenshtein_distance(String, String) -> Int32
@@ -53,6 +55,8 @@ pub fn partial_ratio(String, String) -> Double
 pub fn partial_ratio_alignment(String, String) -> (Int32, Int32, Double)?
 
 pub fn partial_ratio_with(String, String, (String) -> String) -> Double
+
+pub fn pdist(Array[String], Array[String], Metric, Double) -> Array[Double]
 
 pub fn postfix_distance(String, String) -> Int32
 

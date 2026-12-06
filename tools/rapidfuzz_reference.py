@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 
 from rapidfuzz import __version__
-from rapidfuzz import fuzz
+from rapidfuzz import fuzz, process
 from rapidfuzz.distance import (
     Postfix,
     Prefix,
@@ -31,6 +31,10 @@ from rapidfuzz.distance import (
 )
 
 REFERENCE_VERSION = __version__
+
+# `cdist` 的查询集与候选集：覆盖空串、大小写、词序、中文与长短悬殊。
+CDIST_QUERIES = ["abc", "", "kitten", "你好", "fuzzy was a bear"]
+CDIST_CHOICES = ["abc", "abd", "", "sitting", "你好世界", "bear was fuzzy", "xyz"]
 
 # 精心挑选的样例：覆盖空串、完全相同、完全不同、单字符、对换、多步对换、
 # 长短悬殊、中文、带重音符号的拉丁字母。
@@ -310,6 +314,17 @@ def render_fuzz(cases: list[tuple[str, str]]) -> str:
         lines.append(f"  {moon_double(float(fuzz.QRatio(a, b)) / 100)},")
     lines.append("]")
     lines.append("")
+
+    lines.append("///|")
+    lines.append("/// `RapidFuzz process.cdist(queries, choices, scorer=fuzz.ratio) / 100` 的矩阵。")
+    lines.append("/// 行对应 `cdist_queries`，列对应 `cdist_choices`。")
+    lines.append("let cdist_indel_ref : Array[Array[Double]] = [")
+    matrix = process.cdist(CDIST_QUERIES, CDIST_CHOICES, scorer=fuzz.ratio, dtype="float64")
+    for row in matrix:
+        cells = ", ".join(moon_double(float(value) / 100) for value in row)
+        lines.append(f"  [{cells}],")
+    lines.append("]")
+    lines.append("")
     return "\n".join(lines)
 
 
@@ -329,5 +344,8 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
+
+
 
 
