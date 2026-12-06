@@ -2,11 +2,15 @@
 package "LL728/fuzzy"
 
 // Values
+pub fn apply_editops(String, String, Array[Editop]) -> String
+
 pub fn code_point_len(String) -> Int32
 
 pub fn damerau_levenshtein_distance(String, String) -> Int32
 
 pub fn distance(String, String, Metric) -> Double
+
+pub fn editops(String, String) -> Array[Editop]
 
 pub fn[A] extract_all(Array[A], String, Double, Metric, (A) -> String) -> Array[(A, Double)]
 
@@ -39,6 +43,8 @@ pub fn normalize_distance(Int32, Int32) -> Double
 pub fn normalized_similarity(String, String, Metric) -> Double
 
 pub fn normalized_similarity_with(String, String, Metric, (String) -> String) -> Double
+
+pub fn opcodes(String, String) -> Array[Opcode]
 
 pub fn osa_distance(String, String) -> Int32
 
@@ -83,6 +89,20 @@ pub fn wratio_with(String, String, (String) -> String) -> Double
 // Errors
 
 // Types and methods
+pub enum EditKind {
+  Equal
+  Replace
+  Insert
+  Delete
+}
+pub fn EditKind::same(Self, Self) -> Bool
+
+pub struct Editop {
+  kind : EditKind
+  src_pos : Int32
+  dest_pos : Int32
+}
+
 pub(all) struct Index[A] {
   choices : Array[A]
   keys : Array[String]
@@ -108,6 +128,14 @@ pub fn Metric::distance_opt(Self, String, String) -> Double?
 pub fn Metric::name(Self) -> String
 pub fn Metric::normalized_similarity(Self, String, String) -> Double
 pub fn Metric::normalized_similarity_opt(Self, String, String) -> Double?
+
+pub struct Opcode {
+  kind : EditKind
+  src_start : Int32
+  src_end : Int32
+  dest_start : Int32
+  dest_end : Int32
+}
 
 // Type aliases
 
