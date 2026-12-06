@@ -275,6 +275,22 @@ def render_fuzz(cases: list[tuple[str, str]]) -> str:
         )
     lines.append("]")
     lines.append("")
+
+    lines.append("///|")
+    lines.append("/// `RapidFuzz fuzz.WRatio` 的值（0..1）。`len_ratio >= 1.5` 的用例里本包是下界。")
+    lines.append("let fuzz_wratio_ref : Array[Double] = [")
+    for a, b in cases:
+        lines.append(f"  {moon_double(float(fuzz.WRatio(a, b)) / 100)},")
+    lines.append("]")
+    lines.append("")
+
+    lines.append("///|")
+    lines.append("/// `RapidFuzz fuzz.QRatio` 的值（0..1），与 `ratio` 同值、仅双空为 0。")
+    lines.append("let fuzz_qratio_ref : Array[Double] = [")
+    for a, b in cases:
+        lines.append(f"  {moon_double(float(fuzz.QRatio(a, b)) / 100)},")
+    lines.append("]")
+    lines.append("")
     return "\n".join(lines)
 
 

@@ -46,6 +46,10 @@ pub fn partial_ratio_alignment(String, String) -> (Int32, Int32, Double)?
 
 pub fn partial_ratio_with(String, String, (String) -> String) -> Double
 
+pub fn qratio(String, String) -> Double
+
+pub fn qratio_with(String, String, (String) -> String) -> Double
+
 pub fn token_ratio(String, String) -> Double
 
 pub fn token_ratio_with(String, String, (String) -> String) -> Double
@@ -61,6 +65,10 @@ pub fn token_sort_ratio_with(String, String, (String) -> String) -> Double
 pub fn[A] top_k(Array[A], String, Int32, Double, Metric, (A) -> String) -> Array[(A, Double)]
 
 pub fn[A] top_k_with(Array[A], String, Int32, Double, Metric, (A) -> String, (String) -> String) -> Array[(A, Double)]
+
+pub fn wratio(String, String) -> Double
+
+pub fn wratio_with(String, String, (String) -> String) -> Double
 
 // Errors
 

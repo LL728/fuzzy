@@ -58,3 +58,23 @@ pub fn token_ratio_with(
 ) -> Double {
   token_ratio(processor(a), processor(b))
 }
+
+///|
+/// 两侧都过一遍 `processor` 后的加权组合分数，口径同 [`wratio`]。
+pub fn wratio_with(
+  a : String,
+  b : String,
+  processor : (String) -> String,
+) -> Double {
+  wratio(processor(a), processor(b))
+}
+
+///|
+/// 两侧都过一遍 `processor` 后的快速组合分数，口径同 [`qratio`]。
+pub fn qratio_with(
+  a : String,
+  b : String,
+  processor : (String) -> String,
+) -> Double {
+  qratio(processor(a), processor(b))
+}
