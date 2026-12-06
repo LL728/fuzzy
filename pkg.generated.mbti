@@ -46,6 +46,14 @@ pub fn partial_ratio_alignment(String, String) -> (Int32, Int32, Double)?
 
 pub fn partial_ratio_with(String, String, (String) -> String) -> Double
 
+pub fn postfix_distance(String, String) -> Int32
+
+pub fn postfix_normalized_similarity(String, String) -> Double
+
+pub fn prefix_distance(String, String) -> Int32
+
+pub fn prefix_normalized_similarity(String, String) -> Double
+
 pub fn qratio(String, String) -> Double
 
 pub fn qratio_with(String, String, (String) -> String) -> Double

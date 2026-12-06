@@ -18,6 +18,8 @@ from pathlib import Path
 from rapidfuzz import __version__
 from rapidfuzz import fuzz
 from rapidfuzz.distance import (
+    Postfix,
+    Prefix,
     DamerauLevenshtein,
     Hamming,
     Indel,
@@ -144,6 +146,23 @@ def render(cases: list[tuple[str, str]]) -> str:
         lines.append(f"  ({distance}, {similarity}),")
     lines.append("]")
     lines.append("")
+
+    for name, module in (("prefix", Prefix), ("postfix", Postfix)):
+        lines.append("///|")
+        lines.append(
+            f"/// `{module.__name__}` 的 (距离, 归一化相似度) 参考值。"
+        )
+        lines.append(
+            "/// 距离 = max(len) - 公共前缀/后缀长度，归一化相似度 = 公共长度 / max(len)。"
+        )
+        lines.append(f"let parity_{name} : Array[(Double, Double)] = [")
+        for a, b in cases:
+            lines.append(
+                f"  ({moon_double(float(module.distance(a, b)))}, "
+                f"{moon_double(float(module.normalized_similarity(a, b)))}),"
+            )
+        lines.append("]")
+        lines.append("")
     return "\n".join(lines)
 
 
@@ -310,3 +329,5 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
+
