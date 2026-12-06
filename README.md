@@ -420,6 +420,7 @@ Hamming 不等长跳过、`key` 取字段等用例。
   `LCSseq`（`max_len - LCS`）、`Indel`（`len_a + len_b - 2*LCS`）不是编辑距离，与 Levenshtein
   没有单调关系，因此只用长度差下界；`DamerauLevenshtein` / `OSA` 因一次对换只花 1 次编辑却破坏
   超过 n 个 gram，同样只用长度差下界；`Jaro` / `JaroWinkler` 无可用下界，恒为全量扫描。
+  逐条对照、代表性输入与结果对照见 [`docs/index-precision.md`](docs/index-precision.md)。
 - **`partial_ratio` 是 RapidFuzz 的下界**：RapidFuzz 用半全局对齐（两侧子串都能截断），
   本包只枚举长串上的全长窗口与两端截断窗口，因此分数可能更低（复测 426 组里 6 组不一致，1.4%）。
   `token_*` 两个函数与 RapidFuzz 逐值一致。
