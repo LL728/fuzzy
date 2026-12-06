@@ -68,12 +68,21 @@ fn abs_diff_int(a : Int32, b : Int32) -> Int32 {
 }
 
 ///|
-/// q-gram 下界：与 query **没有任何共同 n-gram** 时，距离至少是 `(len_query - n + 1)/n`。
+/// q-gram 下界：与 query **没有任何共同 n-gram** 时，**编辑距离**至少是
+/// `(len_query - n + 1)/n`。
 ///
 /// 依据：一次编辑最多破坏 n 个 n-gram，而 query 的 n-gram 共 `len_query - n + 1` 个，
-/// 要一个都不剩，至少需要这么多次编辑。对 Levenshtein / LCSseq / Indel 成立
-/// （后两者的距离不小于 Levenshtein 距离）；对 DamerauLevenshtein / OSA 不成立
-/// （一次对换只花 1 次编辑，却会破坏超过 n 个 gram），因此这两个算法只用长度下界。
+/// 要一个都不剩，至少需要这么多次编辑。
+///
+/// **只对 Levenshtein 成立。** 这是一个距离度量下的编辑次数下界，因此只适用于编辑距离族：
+/// - `DamerauLevenshtein` / `OSA`：一次对换只花 1 次编辑，却会破坏超过 n 个 gram，
+///   所以这两个算法不能用它，改用长度下界。
+/// - `LCSseq` / `Indel`：**不是编辑距离**，与 Levenshtein 没有单调关系，不能用。
+///   `LCSseq` 距离是 `max(len(a),len(b)) - LCS(a,b)`，可以比 Levenshtein 距离更小。
+///   反例：query `"beac"` 与候选 `"bcec"`（n=2，无公共 2-gram），
+///   LCSseq 距离 = 1，而 Levenshtein 距离 = 2、q-gram 下界 = 1.5。
+///   用 q-gram 下界会给 LCSseq 算出**过紧**的相似度上界，从而漏掉本该入选的候选。
+///   因此 `LCSseq` / `Indel` 同样只用长度下界。
 fn qgram_lower_bound(query_len : Int32, n : Int32) -> Double {
   if n <= 0 || query_len < n {
     0.0
@@ -111,10 +120,11 @@ fn length_upper_bound(
   match metric {
     Metric::Levenshtein =>
       similarity_upper_bound(if diff > qgram { diff } else { qgram }, max_len)
-    Metric::LCSseq =>
-      similarity_upper_bound(if diff > qgram { diff } else { qgram }, max_len)
-    Metric::Indel =>
-      similarity_upper_bound(if diff > qgram { diff } else { qgram }, sum_len)
+    // LCSseq 不是编辑距离，与 Levenshtein 无单调关系，不能用 q-gram 下界
+    // （见 qgram_lower_bound 的注释与反例）。只用长度差下界。
+    Metric::LCSseq => similarity_upper_bound(diff, max_len)
+    // Indel 距离 = len(a) + len(b) - 2*LCS，也不是编辑距离，同理只用长度差下界。
+    Metric::Indel => similarity_upper_bound(diff, sum_len)
     Metric::DamerauLevenshtein => similarity_upper_bound(diff, max_len)
     Metric::OSA => similarity_upper_bound(diff, max_len)
     Metric::Hamming => if cand_len == query_len { 1.0 } else { -1.0 }

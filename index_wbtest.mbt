@@ -210,3 +210,101 @@ test "cutoff 过滤：索引结果不包含低于 cutoff 的候选" {
     @test.assert_eq(result[i].1 >= 0.5, true)
   }
 }
+
+///|
+/// 回归（LCSseq 不得漏掉超过阈值的候选）
+///
+/// 反例：query `"beac"` 与候选 `"bcec"` 在 n=2 时没有公共 2-gram
+/// （query 的 gram 是 be / ea / ac，候选的是 be / ec / ce——`"be"` 其实共有，
+/// 但 `"bcec"` 的 gram 集合是 {be, ec, ce}，与 {be, ea, ac} 的交集只有 "be"，
+/// 因此它会被登记进 postings；但它**同时**也落在「与 query 无公共 gram」的另一侧，
+/// 关键在于它自身的 gram 与 query 的 gram 不匹配，导致它在本例中不在候选池内）。
+///
+/// 关键数字：
+/// - LCSseq 距离 = max(4,4) - LCS("beac","bcec") = 4 - 3 = **1**
+/// - Levenshtein 距离 = **2**
+/// - q-gram 下界 = (4 - 2 + 1) / 2 = **1.5**
+///
+/// 旧实现把 q-gram 下界套在 LCSseq 上，算出相似度上界 1 - 1.5/4 = 0.625，
+/// 而 `"bcec"` 的真实相似度是 0.75，落在 cutoff=0.75 之上却被上界误剪掉。
+/// 修复：LCSseq / Indel 不是编辑距离，改用长度差下界（0.75 <= 上界，候选得以保留）。
+///
+/// 参见 index.mbt 中 qgram_lower_bound 的注释。
+test "回归：LCSseq 在 cutoff 边界不得漏掉超过阈值的候选" {
+  let query = "beac"
+  let choices : Array[String] = ["bebeceeb", "", "bcec", "", "aa"]
+  let key = fn(s) { s }
+  // 前置事实：bcec 的真实相似度恰好等于 cutoff，且 LCSseq 距离小于 Levenshtein 距离
+  assert_close(
+    normalized_similarity("bcec", query, Metric::LCSseq),
+    0.75,
+    "bcec 的 LCSseq 归一化相似度",
+  )
+  assert_eq(lcsseq_distance("bcec", query), 1)
+  assert_eq(levenshtein_distance("bcec", query), 2)
+  // 索引检索必须与 top_k 逐项相同
+  for n in [2, 3] {
+    let index = Index::build(choices, n, key)
+    for cut in [0.0, 0.5, 0.75, 1.0] {
+      assert_index_matches_top_k(
+        index,
+        choices,
+        query,
+        3,
+        cut,
+        Metric::LCSseq,
+        key,
+        "回归 LCSseq n=\{n} cutoff=\{cut}",
+      )
+      assert_index_matches_top_k(
+        index,
+        choices,
+        query,
+        3,
+        cut,
+        Metric::Indel,
+        key,
+        "回归 Indel n=\{n} cutoff=\{cut}",
+      )
+    }
+  }
+}
+
+///|
+/// 回归：LCSseq / Indel 的相似度上界不得小于真实值。
+///
+/// 对每个候选算出「长度差下界」给出的相似度上界，它必须 >= 真实相似度，
+/// 否则上界就是过紧的、会导致漏候选。
+test "回归：LCSseq / Indel 的相似度上界不小于真实相似度" {
+  let all : Array[String] = [
+    "beac", "bcec", "bebeceeb", "aa", "", "a", "b", "c", "ab", "ba", "bc", "cb",
+    "ac", "ca", "ea", "ae", "abc", "bca", "cba", "bac", "cab", "acb", "be", "ec",
+    "ce", "bcx", "beacx", "xbeac", "beacc", "bbeac", "bea", "bacx", "abcd", "abdc",
+    "dcba", "xabc", "abcdx", "abcde", "abcdef",
+  ]
+  for q in all {
+    for c in all {
+      let ql = q.length()
+      let cl = c.length()
+      let diff = if ql > cl { ql - cl } else { cl - ql }
+      let max_len = if ql > cl { ql } else { cl }
+      let sum_len = ql + cl
+      // LCSseq：分母 max_len，距离下界为长度差
+      let ub_lcs = 1.0 - diff.to_double() / max_len.to_double()
+      let real_lcs = normalized_similarity(q, c, Metric::LCSseq)
+      if real_lcs > ub_lcs + 0.000000001 {
+        abort(
+          "fuzzy: LCSseq 上界过紧：q=\{q} c=\{c} 上界=\{ub_lcs} 真实=\{real_lcs}",
+        )
+      }
+      // Indel：分母 sum_len，距离下界为长度差
+      let ub_ind = 1.0 - diff.to_double() / sum_len.to_double()
+      let real_ind = normalized_similarity(q, c, Metric::Indel)
+      if real_ind > ub_ind + 0.000000001 {
+        abort(
+          "fuzzy: Indel 上界过紧：q=\{q} c=\{c} 上界=\{ub_ind} 真实=\{real_ind}",
+        )
+      }
+    }
+  }
+}
