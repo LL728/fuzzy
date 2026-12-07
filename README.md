@@ -33,7 +33,7 @@ n-gram 索引三层能力，现有 MoonBit 生态只提供第一层之前的算�
 Top-K 候选检索、`extract_one` / `extract_all` 便捷接口、部分匹配打分、n-gram 倒排索引、
 示例与基准，以及第二轮补齐的组合打分（`token_ratio` / `WRatio` / `QRatio`）、对齐、惰性提取、
 成对矩阵、前缀/后缀距离、编辑操作序列、预处理钩子、记录型匹配与 BK-tree / Trie 检索结构。
-`0.3.0` 是当前开发版本（**尚未发布**；mooncakes 上最新的是 `0.2.0`），公开 API 以本文档为准；
+`0.3.0` 是当前版本（`0.2.0` 为上一版，`0.1.0` 为首个可用版本），公开 API 以本文档为准；
 破坏性调整会升版本号并同步改这里。0.3.0 相对 0.2.0 的改动：`Metric` 增加 `Prefix` / `Postfix`
 两个变体（对穷举 `match` 的调用方是不兼容变更）、`levenshtein_distance_weighted`、
 `Metric::*_with_cutoff`，以及 `fuzz.mbt` 拆出 `wratio.mbt`（纯搬迁）。
@@ -74,8 +74,9 @@ Top-K 候选检索、`extract_one` / `extract_all` 便捷接口、部分匹配�
 
 ## 安装
 
-已发布到 mooncakes.io（`LL728/fuzzy@0.2.0`），`moon add LL728/fuzzy` 可用。0.3.0 的新 API
-（`Prefix` / `Postfix` 变体、加权 Levenshtein、`*_with_cutoff`）尚未发布，发布前请直接用仓库版本。
+已发布到 mooncakes.io（`LL728/fuzzy@0.3.0`），`moon add LL728/fuzzy` 可用。0.3.0 新 API
+（`Prefix` / `Postfix` 变体、加权 Levenshtein、`*_with_cutoff`）随该版本一并可用。
+上一版 `0.2.0` 仍在注册表上，需要旧接口时可显式指定版本。
 三条接入路径：
 
 1. **从注册表安装（推荐）**：
@@ -87,7 +88,7 @@ Top-K 候选检索、`extract_one` / `extract_all` 便捷接口、部分匹配�
    ```toml
    # 或在消费方 moon.mod 里手写
    import {
-     "LL728/fuzzy@0.2.0",
+     "LL728/fuzzy@0.3.0",
    }
    ```
 
@@ -114,7 +115,7 @@ Top-K 候选检索、`extract_one` / `extract_all` 便捷接口、部分匹配�
 
    ```toml
    import {
-     "LL728/fuzzy@0.2.0",
+     "LL728/fuzzy@0.3.0",
    }
    ```
 
