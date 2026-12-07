@@ -146,6 +146,8 @@ pub(all) enum Metric {
   JaroWinkler
   LCSseq
   Indel
+  Prefix
+  Postfix
 }
 pub fn Metric::distance(Self, String, String) -> Double
 pub fn Metric::distance_opt(Self, String, String) -> Double?

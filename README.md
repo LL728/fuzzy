@@ -13,7 +13,7 @@ n-gram 索引三层能力，现有 MoonBit 生态只提供第一层之前的算�
 | 功能 | 状态 |
 |---|---|
 | 1 归一化编辑距离与相似度打分 | 已完成：边界测试 + RapidFuzz 对拍 |
-| 2 Metric 枚举与 8 个算法的统一调度 | 已完成：每算法 ≥3 组用例；Hamming 不等长显式 `None` |
+| 2 Metric 枚举与 10 个算法的统一调度 | 已完成：每算法 ≥3 组用例；Hamming 不等长显式 `None`；`Prefix` / `Postfix` 于 0.3.0 加入
 | 3 Top-K 候选检索 | 已完成：k 大小最小堆（`O(n log k)`）、cutoff 剪枝、同分按原始下标升序；与全排序结果对拍 |
 | 4 `extract_one` / `extract_all` 便捷接口 | 已完成：`top_k` 上的薄封装，无新增检索逻辑 |
 | 5 部分匹配打分（`partial_ratio` / `token_sort_ratio` / `token_set_ratio`） | 已完成：`token_*` 与 RapidFuzz 逐值一致；`partial_ratio` 是 RapidFuzz 的下界 |
@@ -211,7 +211,7 @@ Top-3:
 
 | 接口 | 说明 |
 |---|---|
-| `Metric::{Levenshtein, DamerauLevenshtein, OSA, Hamming, Jaro, JaroWinkler, LCSseq, Indel}` | 8 个算法 |
+| `Metric::{Levenshtein, DamerauLevenshtein, OSA, Hamming, Jaro, JaroWinkler, LCSseq, Indel, Prefix, Postfix}` | 10 个算法 |
 | `Metric::distance(self, a, b) -> Double` | 原始距离；Hamming 不等长时中止并给出具名错误信息 |
 | `Metric::distance_opt(self, a, b) -> Double?` | 同上，但 Hamming 不等长返回 `None` |
 | `Metric::normalized_similarity(self, a, b) -> Double` | 归一化相似度 |
@@ -454,7 +454,12 @@ CLI 用 `wasm-gc` 跑是因为 `moon run --target js` 下 `@env.args()` 只拿�
 | Levenshtein / DamerauLevenshtein / OSA / LCSseq | 见各自文档 | `max(len(a), len(b))` |
 | Hamming | 逐位不同的个数 | `len(a)`（要求等长） |
 | Indel | `len(a) + len(b) - 2*LCS` | `len(a) + len(b)` |
+| Prefix / Postfix | `max(len) - 公共前缀（后缀）码点数` | `max(len(a), len(b))` |
 | Jaro / JaroWinkler | `1 - 相似度` | 自带归一化，不再二次换算 |
+
+`Metric::Prefix` / `Metric::Postfix` 与 `affix.mbt` 的同名函数完全等价（分派即调用它们），
+因此 `top_k` / `Index::search` / `extract_*` 都能直接选到前缀、后缀距离。索引层给这两个变体
+只配**长度差下界**（公共前缀/后缀不超过较短串，故距离 `>= |Δlen|`），不套 q-gram 下界。
 
 距离可能超过分母（例如 DamerauLevenshtein 的多步对换），`normalize_distance` 会把结果夹到
 `[0.0, 1.0]`，不会出现负分。

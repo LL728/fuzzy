@@ -11,6 +11,8 @@
 /// | `JaroWinkler` | `1 - Jaro-Winkler 相似度` | 无（自带归一化） |
 /// | `LCSseq` | `max(len(a), len(b)) - LCS` | `max(len(a), len(b))` |
 /// | `Indel` | `len(a) + len(b) - 2 * LCS` | `len(a) + len(b)` |
+/// | `Prefix` | `max(len(a), len(b)) - 公共前缀码点数` | `max(len(a), len(b))` |
+/// | `Postfix` | `max(len(a), len(b)) - 公共后缀码点数` | `max(len(a), len(b))` |
 pub(all) enum Metric {
   Levenshtein
   DamerauLevenshtein
@@ -20,6 +22,8 @@ pub(all) enum Metric {
   JaroWinkler
   LCSseq
   Indel
+  Prefix
+  Postfix
 }
 
 ///|
@@ -34,6 +38,8 @@ pub fn Metric::name(self : Metric) -> String {
     Metric::JaroWinkler => "JaroWinkler"
     Metric::LCSseq => "LCSseq"
     Metric::Indel => "Indel"
+    Metric::Prefix => "Prefix"
+    Metric::Postfix => "Postfix"
   }
 }
 
@@ -57,6 +63,8 @@ pub fn Metric::distance_opt(self : Metric, a : String, b : String) -> Double? {
     Metric::JaroWinkler => Some(1.0 - jaro_winkler_similarity(a, b))
     Metric::LCSseq => Some(lcsseq_distance(a, b).to_double())
     Metric::Indel => Some(indel_distance(a, b).to_double())
+    Metric::Prefix => Some(prefix_distance(a, b).to_double())
+    Metric::Postfix => Some(postfix_distance(a, b).to_double())
   }
 }
 
@@ -106,6 +114,10 @@ pub fn Metric::normalized_similarity_opt(
       Some(normalize_distance(max_length - lcs_length(a, b), max_length))
     Metric::Indel =>
       Some(normalize_distance(n + m - 2 * lcs_length(a, b), n + m))
+    Metric::Prefix =>
+      Some(normalize_distance(prefix_distance(a, b), max_length))
+    Metric::Postfix =>
+      Some(normalize_distance(postfix_distance(a, b), max_length))
   }
 }
 

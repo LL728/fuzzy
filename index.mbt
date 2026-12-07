@@ -125,6 +125,11 @@ fn length_upper_bound(
     Metric::LCSseq => similarity_upper_bound(diff, max_len)
     // Indel 距离 = len(a) + len(b) - 2*LCS，也不是编辑距离，同理只用长度差下界。
     Metric::Indel => similarity_upper_bound(diff, sum_len)
+    // Prefix / Postfix 距离 = max(len) - 公共前缀（后缀）长度，公共部分不超过较短串，
+    // 因此距离 >= |len(a) - len(b)| = diff，长度差是合法下界；q-gram 下界仍然只对
+    // Levenshtein 成立，不给这两个变体用。
+    Metric::Prefix => similarity_upper_bound(diff, max_len)
+    Metric::Postfix => similarity_upper_bound(diff, max_len)
     Metric::DamerauLevenshtein => similarity_upper_bound(diff, max_len)
     Metric::OSA => similarity_upper_bound(diff, max_len)
     Metric::Hamming => if cand_len == query_len { 1.0 } else { -1.0 }
