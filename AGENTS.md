@@ -85,7 +85,7 @@ moon info && moon fmt                     # 改完 API 后的收尾
 
 ```bash
 python -m pip install rapidfuzz
-python tools/rapidfuzz_reference.py    # 一次重新生成上面两个夹具（参考版本 3.14.7）
+python tools/rapidfuzz_reference.py    # 一次重新生成上面三个夹具（参考版本 3.14.7）
 ```
 
 `parity_wbtest.mbt` 用容差 `1e-9` 逐项比对 8 个算法的距离与相似度。改算法实现后必须重跑
