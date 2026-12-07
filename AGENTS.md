@@ -3,7 +3,7 @@
 MoonBit 的模糊匹配库。功能 1-16 全部实现：归一化打分 + Metric 调度 + Top-K 候选检索 +
 `extract_*` 便捷接口 + 部分匹配打分 + n-gram 索引 + 组合打分与对齐 + 编辑操作序列 +
 惰性提取与成对矩阵 + 前缀/后缀距离 + 记录型匹配与分组 + BK-tree / Trie + 示例与基准。
-当前版本 `0.2.0`（`0.1.0` 是首个可用版本），公开 API 以 `README.md` 为准。
+当前版本 `0.3.0`（开发中，mooncakes 上最新为 `0.2.0`；`0.1.0` 是首个可用版本），公开 API 以 `README.md` 为准。
 
 目录结构：根包是库本体（`*.mbt` + `*_wbtest.mbt`）；`examples/basic`、`examples/cli`、
 `examples/dedupe`、`examples/panel`、`bench` 是同一个模块里的可执行包
