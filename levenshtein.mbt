@@ -107,6 +107,62 @@ pub fn normalize_distance(distance : Int32, max_length : Int32) -> Double {
 }
 
 ///|
+/// 内部工具：带距离上限的加权 DP，供 `Metric::*_with_cutoff` 早停用。
+///
+/// 返回值的语义（**调用方必须按这个契约使用**）：
+/// - 真实距离 `d <= limit` 时，返回的就是精确值 `d`；
+/// - `d > limit` 时提前收工，返回「当前行最小值」，它是 `d` 的**下界**且 `> limit`。
+///
+/// 依据：所有权重非负，任何一条从 `(0,0)` 到 `(n,m)` 的路径每行恰好经过一个格子，
+/// 且沿路径值单调不减，因此最终距离不小于任意一行的最小值；一旦某行最小值超过
+/// `limit`，后面所有行都不可能再降回来。
+fn weighted_distance_bounded(
+  a : String,
+  b : String,
+  ins : Int32,
+  del : Int32,
+  sub : Int32,
+  limit : Int32,
+) -> Int32 {
+  let x = a.to_array()
+  let y = b.to_array()
+  let n = x.length()
+  let m = y.length()
+  if n == 0 {
+    return m * ins
+  }
+  if m == 0 {
+    return n * del
+  }
+  let mut prev = Array::make(m + 1, 0)
+  for j = 0; j <= m; j = j + 1 {
+    prev[j] = j * ins
+  }
+  for i = 1; i <= n; i = i + 1 {
+    let cur = Array::make(m + 1, 0)
+    cur[0] = i * del
+    let mut row_min = cur[0]
+    for j = 1; j <= m; j = j + 1 {
+      let replace_cost = if x[i - 1] == y[j - 1] {
+        prev[j - 1]
+      } else {
+        prev[j - 1] + sub
+      }
+      let cell = min3(prev[j] + del, cur[j - 1] + ins, replace_cost)
+      cur[j] = cell
+      if cell < row_min {
+        row_min = cell
+      }
+    }
+    if row_min > limit {
+      return row_min
+    }
+    prev = cur
+  }
+  prev[m]
+}
+
+///|
 /// Levenshtein 归一化相似度：`1.0 - distance / max(len(a), len(b))`。
 ///
 /// 返回值属于 `[0.0, 1.0]`，`1.0` 表示完全相同，`0.0` 表示完全不同。

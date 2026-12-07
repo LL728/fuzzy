@@ -155,9 +155,11 @@ pub(all) enum Metric {
 }
 pub fn Metric::distance(Self, String, String) -> Double
 pub fn Metric::distance_opt(Self, String, String) -> Double?
+pub fn Metric::distance_with_cutoff(Self, String, String, Double) -> Double
 pub fn Metric::name(Self) -> String
 pub fn Metric::normalized_similarity(Self, String, String) -> Double
 pub fn Metric::normalized_similarity_opt(Self, String, String) -> Double?
+pub fn Metric::normalized_similarity_with_cutoff(Self, String, String, Double) -> Double
 
 pub struct Opcode {
   kind : EditKind

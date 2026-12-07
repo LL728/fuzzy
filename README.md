@@ -224,8 +224,22 @@ Top-3:
 | `Metric::distance_opt(self, a, b) -> Double?` | 同上，但 Hamming 不等长返回 `None` |
 | `Metric::normalized_similarity(self, a, b) -> Double` | 归一化相似度 |
 | `Metric::normalized_similarity_opt(self, a, b) -> Double?` | 同上，可恢复版本 |
+| `Metric::distance_with_cutoff(self, a, b, cutoff) -> Double` | 带距离上限：过线时精确，执行剪枝时返回 `> cutoff` 的下界（见下） |
+| `Metric::normalized_similarity_with_cutoff(self, a, b, score_cutoff) -> Double` | 带分数下限：过线时精确，剪枝时返回 `< score_cutoff` 的上界 |
 | `Metric::name(self) -> String` | 算法名，便于日志与 CLI |
 | `distance(a, b, metric)` / `normalized_similarity(a, b, metric)` | 自由函数形式的同一入口 |
+
+早停契约（`*_with_cutoff`，0.3.0 起）——**触发剪枝时返回值不是精确值**，这是早停的定义：
+
+| 函数 | 真实值在界内 | 真实值越界时 |
+|---|---|---|
+| `distance_with_cutoff` | 返回精确距离 | 返回 `> cutoff` 且 `<= 真实距离` 的下界 |
+| `normalized_similarity_with_cutoff` | 返回精确相似度 | 返回 `>= 真实相似度` 且 `< score_cutoff` 的上界 |
+
+真正早停的只有 `Levenshtein` 与 `Indel`（DP 行内最小值越界即收工，依据是「任何路径每行经过一个格子、
+值沿路径单调不减」，故最终距离不小于任一行的最小值）；其余算法直接返回精确值，返回值仍满足上表。
+本机实测（2000 条短候选逐对打分、`cutoff = 0.6`）：8.3 ms → 4.9 ms，约 **1.69 倍**。
+要让结果与不带 cutoff 完全一致，就不要传 cutoff。
 | `Metric::Jaro` / `Metric::JaroWinkler` 的 `distance` | 定义为 `1 - 相似度`，与 RapidFuzz 一致 |
 
 单个算法也可直接调用：`hamming_distance`、`osa_distance`、
