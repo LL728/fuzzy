@@ -1,12 +1,13 @@
 # AGENTS.md — LL728/fuzzy
 
-MoonBit 的模糊匹配库。功能 1-7 全部实现：归一化打分 + Metric 调度 + Top-K 候选检索 +
-`extract_*` 便捷接口 + 部分匹配打分 + n-gram 索引 + 示例与基准。`0.1.0` 是首个可用版本，
-公开 API 以 `README.md` 为准。
+MoonBit 的模糊匹配库。功能 1-16 全部实现：归一化打分 + Metric 调度 + Top-K 候选检索 +
+`extract_*` 便捷接口 + 部分匹配打分 + n-gram 索引 + 组合打分与对齐 + 编辑操作序列 +
+惰性提取与成对矩阵 + 前缀/后缀距离 + 记录型匹配与分组 + BK-tree / Trie + 示例与基准。
+当前版本 `0.2.0`（`0.1.0` 是首个可用版本），公开 API 以 `README.md` 为准。
 
-目录结构：根包是库本体（`*.mbt` + `*_wbtest.mbt`）；`examples/basic`、`examples/cli`、`bench`
-是同一个模块里的可执行包（`moon.pkg` 里 `pkgtype(kind: "executable")`），不属于公开 API，
-也不要被别的包 import。
+目录结构：根包是库本体（`*.mbt` + `*_wbtest.mbt`）；`examples/basic`、`examples/cli`、
+`examples/dedupe`、`examples/panel`、`bench` 是同一个模块里的可执行包
+（`moon.pkg` 里 `pkgtype(kind: "executable")`），不属于公开 API，也不要被别的包 import。
 
 ## 命令
 
@@ -60,7 +61,7 @@ moon info && moon fmt                     # 改完 API 后的收尾
 3. `Metric::Hamming` 不等长时 `hamming_distance` 返回 `None`，`Metric::distance` 中止并给出
    具名错误信息，`Metric::distance_opt` 返回 `None`。不要改成「补位后返回一个数值」。
 4. 单文件 ≤ 400 行，超出就按算法拆分（源码文件都在 150 行以内；
-   `rapidfuzz_vectors_wbtest.mbt` 是生成夹具，308 行属例外）。
+   `rapidfuzz_vectors_wbtest.mbt` 是生成夹具，378 行属例外）。
 5. **Top-K 必须走堆，不许改成全排序**：`topk.mbt` 里的 `TopKHeap`（`offer` / `is_full` /
    `worst_score` / `into_result`）是**唯一**堆实现，`top_k` 与 `Index::search` 共用它；
    堆序在 `entry_is_worse`（分数低更差；同分下**下标大**更差，这样输出才能按下标升序）。
@@ -78,8 +79,9 @@ moon info && moon fmt                     # 改完 API 后的收尾
 
 ## 对拍夹具
 
-`rapidfuzz_vectors_wbtest.mbt`（29 组，8 个算法）与 `fuzz_vectors_wbtest.mbt`（47 组，
-`partial_ratio` / `token_sort_ratio` / `token_set_ratio`）都是**生成物，不要手改**：
+`rapidfuzz_vectors_wbtest.mbt`（距离与相似度，8 个算法）、`fuzz_vectors_wbtest.mbt`
+（`partial_ratio` / `token_sort_ratio` / `token_set_ratio`）与 `records_vectors_wbtest.mbt`
+（`match_records` 的多字段加权）都是**生成物，不要手改**：
 
 ```bash
 python -m pip install rapidfuzz
