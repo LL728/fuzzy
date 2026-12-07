@@ -80,12 +80,13 @@ moon info && moon fmt                     # 改完 API 后的收尾
 ## 对拍夹具
 
 `rapidfuzz_vectors_wbtest.mbt`（距离与相似度，8 个算法）、`fuzz_vectors_wbtest.mbt`
-（`partial_ratio` / `token_sort_ratio` / `token_set_ratio`）与 `records_vectors_wbtest.mbt`
-（`match_records` 的多字段加权）都是**生成物，不要手改**：
+（`partial_ratio` / `token_sort_ratio` / `token_set_ratio`）、`records_vectors_wbtest.mbt`
+（`match_records` 的多字段加权）与 `weighted_vectors_wbtest.mbt`
+（加权 Levenshtein，29 组 × 6 组权重）都是**生成物，不要手改**：
 
 ```bash
 python -m pip install rapidfuzz
-python tools/rapidfuzz_reference.py    # 一次重新生成上面三个夹具（参考版本 3.14.7）
+python tools/rapidfuzz_reference.py    # 一次重新生成上面四个夹具（参考版本 3.14.7）
 ```
 
 `parity_wbtest.mbt` 用容差 `1e-9` 逐项比对 8 个算法的距离与相似度。改算法实现后必须重跑

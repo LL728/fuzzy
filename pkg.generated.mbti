@@ -42,6 +42,10 @@ pub fn lcsseq_distance(String, String) -> Int32
 
 pub fn levenshtein_distance(String, String) -> Int32
 
+pub fn levenshtein_distance_weighted(String, String, Int32, Int32, Int32) -> Int32
+
+pub fn levenshtein_distance_weighted_opt(String, String, Int32, Int32, Int32) -> Int32?
+
 pub fn levenshtein_normalized_similarity(String, String) -> Double
 
 pub fn[A] match_records(A, A, Array[(A) -> String], Metric, Array[Double]) -> Double

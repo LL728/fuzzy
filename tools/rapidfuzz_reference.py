@@ -390,6 +390,52 @@ def render_records(cases: list[tuple[str, str, str, str]]) -> str:
     return "\n".join(lines)
 
 
+WEIGHT_TRIPLES = [
+    (1, 1, 1),
+    (1, 1, 2),
+    (2, 1, 1),
+    (1, 2, 3),
+    (3, 2, 1),
+    (1, 1, 5),
+]
+
+
+def render_weighted(cases: list[tuple[str, str]]) -> str:
+    lines: list[str] = []
+    lines.append("// 自动生成，勿手改。生成命令：python tools/rapidfuzz_reference.py")
+    lines.append(f"// 参考实现：RapidFuzz {REFERENCE_VERSION}；容差 1e-9。")
+    lines.append("")
+    lines.append("///|")
+    lines.append("/// 加权 Levenshtein 的用例，与 `rapidfuzz_vectors_wbtest.mbt` 共用同一批字符串。")
+    lines.append("let weighted_cases : Array[(String, String)] = [")
+    for a, b in cases:
+        lines.append(f"  ({moon_string(a)}, {moon_string(b)}),")
+    lines.append("]")
+    lines.append("")
+    lines.append("///|")
+    lines.append("/// 权重三元组 `(insert, delete, replace)`，与 `weighted_ref` 的行一一对应。")
+    lines.append(
+        "let weighted_triples : Array[(Int32, Int32, Int32)] = ["
+    )
+    for ins, delete, sub in WEIGHT_TRIPLES:
+        lines.append(f"  ({ins}, {delete}, {sub}),")
+    lines.append("]")
+    lines.append("")
+    lines.append("///|")
+    lines.append("/// `rapidfuzz.distance.Levenshtein.distance(..., weights=(ins, del, sub))` 的参考值。")
+    lines.append("/// 外层下标对应 `weighted_triples`，内层对应 `weighted_cases`。")
+    lines.append("let weighted_ref : Array[Array[Int32]] = [")
+    for ins, delete, sub in WEIGHT_TRIPLES:
+        cells = ", ".join(
+            str(int(Levenshtein.distance(a, b, weights=(ins, delete, sub))))
+            for a, b in cases
+        )
+        lines.append(f"  [{cells}],")
+    lines.append("]")
+    lines.append("")
+    return "\n".join(lines)
+
+
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     root = Path(__file__).resolve().parent.parent
@@ -406,6 +452,13 @@ def main() -> None:
     records_target = root / "records_vectors_wbtest.mbt"
     records_target.write_text(render_records(RECORDS_CASES), encoding="utf-8")
     print(f"wrote {records_target} with {len(RECORDS_CASES)} cases (RapidFuzz {REFERENCE_VERSION})")
+
+    weighted_target = root / "weighted_vectors_wbtest.mbt"
+    weighted_target.write_text(render_weighted(cases), encoding="utf-8")
+    print(
+        f"wrote {weighted_target} with {len(cases)} cases x {len(WEIGHT_TRIPLES)} weight triples "
+        f"(RapidFuzz {REFERENCE_VERSION})"
+    )
 
 
 if __name__ == "__main__":

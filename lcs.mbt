@@ -38,7 +38,9 @@ pub fn lcsseq_distance(a : String, b : String) -> Int32 {
 /// Indel 距离，对应 RapidFuzz 的 `Indel.distance`：
 /// `len(a) + len(b) - 2 * LCS 长度`。
 ///
-/// 即只做插入/删除时的实际操作次数，与 LCSseq 距离只差一个系数 2。
+/// 即只做插入/删除时的实际操作次数，与 LCSseq 距离只差一个系数 2；
+/// 等价于替换代价为 2 的 Levenshtein，因此直接复用
+/// `levenshtein_distance_weighted(a, b, 1, 1, 2)`（不再单独实现一份 DP）。
 pub fn indel_distance(a : String, b : String) -> Int32 {
-  code_point_len(a) + code_point_len(b) - 2 * lcs_length(a, b)
+  levenshtein_distance_weighted(a, b, 1, 1, 2)
 }

@@ -203,9 +203,17 @@ Top-3:
 | 函数 | 说明 |
 |---|---|
 | `code_point_len(a)` | 码点长度。所有长度相关计算都用它，不用 `String::length()` |
-| `levenshtein_distance(a, b) -> Int` | Levenshtein 编辑距离（替换代价 1），`O(nm)` 时间、`O(m)` 空间 |
+| `levenshtein_distance(a, b) -> Int` | Levenshtein 编辑距离（插入/删除/替换各 1），`O(nm)` 时间、`O(m)` 空间；等价于 `levenshtein_distance_weighted(a, b, 1, 1, 1)` |
+| `levenshtein_distance_weighted(a, b, ins, del, sub) -> Int` | 自定义权重；权重必须是正整数，否则中止并给出具名错误 |
+| `levenshtein_distance_weighted_opt(a, b, ins, del, sub) -> Int?` | 同上，权重非正时返回 `None` |
 | `normalize_distance(distance, max_length) -> Double` | `1.0 - distance / max_length`，夹到 `[0,1]`；`max_length == 0` 返回 `1.0` |
 | `levenshtein_normalized_similarity(a, b) -> Double` | 功能 1 的主入口 |
+
+加权口径（0.3.0 起）：`weights = (ins, del, sub)` 与 RapidFuzz
+`Levenshtein.distance(s1, s2, weights=...)` 完全同序；**插入与删除权重不等时结果不对称**
+（`f("", "abc") = 3*ins`、`f("abc", "") = 3*del`）。`Indel` 就是 `(1, 1, 2)` 的特例，
+`indel_distance` 已改为该加权函数的薄封装，不再单独维护一份 DP（`lcsseq_distance` 仍是
+`max(len) - LCS`，无法用固定权重表达）。
 
 调度层（功能 2）：
 
