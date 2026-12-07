@@ -92,7 +92,7 @@ Top-K 候选检索、`extract_one` / `extract_all` 便捷接口、部分匹配�
    ```bash
    # 在消费方工程根目录（若已有 moon.mod）
    moon work init                              # 生成 moon.work
-   moon work use D:\path\to\fuzzy              # 把本包加入 members
+   moon work use <本包绝对路径>                # 把本包加入 members
    ```
 
    `moon.work` 里需要同时包含 `.` 和本包路径，否则工具链会提示
@@ -101,7 +101,7 @@ Top-K 候选检索、`extract_one` / `extract_all` 便捷接口、部分匹配�
    ```toml
    members = [
      ".",
-     "D:\\path\\to\\fuzzy",
+     "<本包绝对路径>",
    ]
    ```
 
@@ -127,9 +127,10 @@ Top-K 候选检索、`extract_one` / `extract_all` 便捷接口、部分匹配�
   `moon test` 与 `bench`）。低于该版本的工具链里 `moon fmt` 不接受 `--target`、科学计数法字面量
   不可用等限制见 `AGENTS.md` 的「工具链陷阱」一节；CI 跑的是安装脚本给的最新版，比本地更新，
   也全绿，因此**建议用 0.1.20261104 或更新的版本**，更旧的没有验证过。
-- **平台限制**：`moon test --target native` 在 Windows 本机因缺 MSVC Build Tools 跑不了，
-  native 后端只由 CI 的「测试（native）」步骤（`ubuntu-latest` 自带 gcc）覆盖，当前结论 `success`
-  （run `46865160002`）。本地能稳定验证的后端是 `wasm-gc`（主）与 `js`（次）。
+- **平台限制**：`moon test --target native` 需要 MSVC Build Tools（Windows）或 gcc（Linux）；
+  未安装该工具链的环境跳过此项即可。`native` 后端由 CI 的「测试（native）」步骤
+  （`ubuntu-latest` 自带 gcc）覆盖，结论以该步骤的最新运行结果为准。能稳定验证的后端是
+  `wasm-gc`（主）与 `js`（次）。
 - **输入规模上限**：`DamerauLevenshtein`（完整版）是全矩阵实现，长串会分配 `O(nm)` 内存；
   数千码点级别的文本请改用 Levenshtein 或分段处理（同见「已知限制」）。
   其余算法为 `O(nm)` 时间、`O(m)` 或 `O(n+m)` 空间，`top_k` 额外占 `O(k)` 的堆。
@@ -388,7 +389,7 @@ Top-3:
 CLI 用 `wasm-gc` 跑是因为 `moon run --target js` 下 `@env.args()` 只拿到脚本路径、拿不到 `--` 之后的参数
 （工具链行为，与本包无关）；`wasm-gc` 下参数正常传递。
 
-基准实测（本机 AMD Ryzen 7 7435H、Windows、`moon 0.1.20261104`、debug 构建，2026-12-02 复测）：
+基准实测（8 核 x86-64 笔记本 CPU、Windows、`moon 0.1.20261104`、debug 构建，2026-12-02 复测）：
 绝对耗时取自一次代表性运行（每项 3 轮最小值），加速比取 5 次运行的中位数并给出区间——笔记本上有明显的
 频率/后台噪声，单次读数会跳：
 

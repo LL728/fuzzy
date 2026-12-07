@@ -46,7 +46,7 @@ moon info && moon fmt                     # 改完 API 后的收尾
 - **`String` 没有 `to_int`**，示例里手写逐位解析（见 `examples/cli`）。
 - **`moon run --target js -- 参数` 拿不到参数**：`@env.args()` 只返回脚本路径；
   需要命令行参数时用 `--target wasm-gc`。
-- `moon run --target native` 在本机（缺 MSVC）跑不了，native 只能靠 CI 验证。
+- `moon run --target native` 需要 MSVC Build Tools；未安装时跳过，native 以 CI 结果为准。
 - 可执行包在同一模块里时，`moon.pkg` 要写 `pkgtype(kind: "executable")`；包名不能与
   `moonbitlang/core/bench` 之类重名，否则触发 `Duplicate alias` 警告（`--deny-warn` 下即失败），
   用 `@别名` 解决：`"moonbitlang/core/bench" @bench_core`。
@@ -69,7 +69,10 @@ moon info && moon fmt                     # 改完 API 后的收尾
 6. **索引只裁剪候选，不改变结果集**：`Index::search` 与 `top_k` 必须逐项相同，靠
    「池外候选算上界、上界低于当前门槛才跳过」保证。上界改动必须先在随机数据上验证
    不违反（历史上 `max(|G1|,|G2|)/q` 形式的 q-gram 界就被证伪过），再改 `index.mbt`。
-   q-gram 下界只对 Levenshtein / LCSseq / Indel 成立，DamerauLevenshtein / OSA 只能用长度上界。
+   q-gram 下界**只对 Levenshtein 成立**；`LCSseq`（`max_len - LCS`）与 `Indel`
+   （`len_a + len_b - 2*LCS`）不是编辑距离、与 Levenshtein 无单调关系，`DamerauLevenshtein` /
+   `OSA` 因一次对换只花 1 次编辑却破坏超过 n 个 gram——这五个都只能用长度差下界。
+   反例与推导见 `docs/index-precision.md`（`query="beac"`、候选 `"bcec"`：LCSseq 距离 1 < q-gram 下界 1.5）。
 7. 每个功能一个提交，提交信息写清改的是哪个功能。
 8. **示例与基准不得挪进 CI 必跑步骤**（`bench` 跑一次要几秒），CI 只跑六步门禁。
 
