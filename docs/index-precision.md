@@ -102,18 +102,20 @@ query = 'beac' (len 4)，n = 2，cutoff = 0.75，metric = LCSseq
 
 `Index::search` 与 `top_k` 的候选与分数逐项比对，容差 `1e-9`。覆盖：
 
-- 8 个 metric × `k ∈ {1, 3, 10}` × `cutoff ∈ {0.0, 0.5}` × 多组候选集
+- 10 个 metric × `k ∈ {1, 3, 10}` × `cutoff ∈ {0.0, 0.5}` × 多组候选集
+  （`Prefix` / `Postfix` 在 0.3.0 加入，见 `length_upper_bound` 的长度差下界注释）
 - 回归用例额外覆盖 `cutoff ∈ {0.0, 0.5, 0.75, 1.0}` 与 `n ∈ {2, 3}`，锁住本反例
 
 ### 4.2 上界不小于真实值（`index_wbtest.mbt`）
 
 直接断言「上界 >= 真实相似度」。这是上界正确性的**充分**判据——
-上界一旦过紧，这条断言立刻变红。覆盖 `LCSseq` 与 `Indel` 的成对样本。
+上界一旦过紧，这条断言立刻变红。覆盖 `LCSseq` / `Indel` 与 `Prefix` / `Postfix` 的成对样本。
 
 ### 4.3 随机模糊测试
 
-`checked = 640000`，覆盖 8 个 metric × `n ∈ {1,2,3,4}` × `cutoff ∈ {0, 0.25, 0.5, 0.75, 0.9}`，
-`mismatches = 0`。
+`checked = 640000`（该轮为 8 个 metric 的统计量），覆盖 8 个 metric × `n ∈ {1,2,3,4}` ×
+`cutoff ∈ {0, 0.25, 0.5, 0.75, 0.9}`，`mismatches = 0`。新增的 `Prefix` / `Postfix` 由
+`index_wbtest.mbt` 的确定性矩阵与上界断言覆盖，未重跑这轮随机模糊测试。
 
 ## 5 已知的能力边界
 

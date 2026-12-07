@@ -365,8 +365,8 @@ test "回归：LCSseq / Indel 的相似度上界不小于真实相似度" {
   ]
   for q in all {
     for c in all {
-      let ql = q.length()
-      let cl = c.length()
+      let ql = code_point_len(q)
+      let cl = code_point_len(c)
       let diff = if ql > cl { ql - cl } else { cl - ql }
       let max_len = if ql > cl { ql } else { cl }
       let sum_len = ql + cl
